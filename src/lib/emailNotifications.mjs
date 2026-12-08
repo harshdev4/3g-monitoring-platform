@@ -9,7 +9,6 @@ export function assertEmailJsConfigured(templateId) {
   const required = {
     EMAILJS_SERVICE_ID: process.env.EMAILJS_SERVICE_ID,
     EMAILJS_PUBLIC_KEY: process.env.EMAILJS_PUBLIC_KEY,
-    EMAILJS_PRIVATE_KEY: process.env.EMAILJS_PRIVATE_KEY,
     EMAILJS_SENDER_EMAIL: process.env.EMAILJS_SENDER_EMAIL,
     templateId,
   };
@@ -32,7 +31,6 @@ export async function sendEmailJsTemplate({ templateId, templateParams }) {
       service_id: process.env.EMAILJS_SERVICE_ID,
       template_id: templateId,
       user_id: process.env.EMAILJS_PUBLIC_KEY,
-      accessToken: process.env.EMAILJS_PRIVATE_KEY,
       template_params: {
         ...templateParams,
         from_email: process.env.EMAILJS_SENDER_EMAIL,

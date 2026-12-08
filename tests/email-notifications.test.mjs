@@ -6,6 +6,7 @@ import {
   buildStudentAssignmentTemplateParams,
   buildStudentReviewTemplateParams,
   buildTeacherDigestTemplateParams,
+  sendEmailJsTemplate,
 } from "../src/lib/emailNotifications.mjs";
 
 test("teacher digest includes every student's identity and escapes HTML values", () => {
@@ -92,12 +93,10 @@ test("EmailJS refuses mock credentials instead of sending", () => {
   const original = {
     serviceId: process.env.EMAILJS_SERVICE_ID,
     publicKey: process.env.EMAILJS_PUBLIC_KEY,
-    privateKey: process.env.EMAILJS_PRIVATE_KEY,
     senderEmail: process.env.EMAILJS_SENDER_EMAIL,
   };
   process.env.EMAILJS_SERVICE_ID = "YOUR_EMAILJS_SERVICE_ID";
   process.env.EMAILJS_PUBLIC_KEY = "YOUR_EMAILJS_PUBLIC_KEY";
-  process.env.EMAILJS_PRIVATE_KEY = "YOUR_EMAILJS_PRIVATE_KEY";
   process.env.EMAILJS_SENDER_EMAIL = "your-google-account@gmail.com";
 
   try {
@@ -106,6 +105,46 @@ test("EmailJS refuses mock credentials instead of sending", () => {
       /still uses placeholders/
     );
   } finally {
+    for (const [key, value] of Object.entries({
+      EMAILJS_SERVICE_ID: original.serviceId,
+      EMAILJS_PUBLIC_KEY: original.publicKey,
+      EMAILJS_SENDER_EMAIL: original.senderEmail,
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("EmailJS sends with the public key only and does not include a private key", async () => {
+  const original = {
+    serviceId: process.env.EMAILJS_SERVICE_ID,
+    publicKey: process.env.EMAILJS_PUBLIC_KEY,
+    privateKey: process.env.EMAILJS_PRIVATE_KEY,
+    senderEmail: process.env.EMAILJS_SENDER_EMAIL,
+    fetch: globalThis.fetch,
+  };
+  let requestBody;
+  process.env.EMAILJS_SERVICE_ID = "service_test";
+  process.env.EMAILJS_PUBLIC_KEY = "public_test";
+  process.env.EMAILJS_PRIVATE_KEY = "must_not_be_sent";
+  process.env.EMAILJS_SENDER_EMAIL = "sender@example.com";
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return new Response("OK", { status: 200 });
+  };
+
+  try {
+    await sendEmailJsTemplate({
+      templateId: "template_test",
+      templateParams: { to_email: "student@example.com" },
+    });
+
+    assert.equal(requestBody.user_id, "public_test");
+    assert.equal("accessToken" in requestBody, false);
+    assert.equal(JSON.stringify(requestBody).includes("must_not_be_sent"), false);
+  } finally {
+    globalThis.fetch = original.fetch;
     for (const [key, value] of Object.entries({
       EMAILJS_SERVICE_ID: original.serviceId,
       EMAILJS_PUBLIC_KEY: original.publicKey,
