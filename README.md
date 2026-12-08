@@ -98,7 +98,7 @@ EmailJS sends one daily digest per teacher containing all unnotified student sub
 
 1. Connect the Google sender account as an EmailJS service, then create a teacher-digest template and a student-review template.
 2. Set each template's recipient to `{{to_email}}`. The digest template can render `{{teacher_name}}`, `{{submission_count}}`, and `{{submissions_html}}` (or `{{submissions_text}}`). The review template can render `{{student_name}}`, `{{action_title}}`, `{{status}}`, `{{feedback}}`, and `{{teacher_name}}`.
-3. Replace the EmailJS placeholders in `.env` with the service ID, public key, template IDs, and the sender account email. This integration does not send or require an EmailJS private key. Set a strong `CRON_SECRET` in `.env` and in Vercel project environment variables. Keep these values server-side; do not use `NEXT_PUBLIC_` prefixes.
+3. In EmailJS account security, select **Server-side** API access. Replace the EmailJS placeholders in `.env` with the service ID, public key, private key, template IDs, and sender account email. Store the private key and a strong `CRON_SECRET` as **Secret** environment variables in Vercel. Keep all keys server-side; do not use `NEXT_PUBLIC_` prefixes.
 4. Run `npm run db:setup` to create the digest notification tracking table. Deploy to Vercel to activate the scheduled job.
 
 The digest route only sends submissions not previously emailed; failed sends remain eligible for a later run. A local development server does not run Vercel Cron automatically.

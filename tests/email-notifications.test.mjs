@@ -116,7 +116,7 @@ test("EmailJS refuses mock credentials instead of sending", () => {
   }
 });
 
-test("EmailJS sends with the public key only and does not include a private key", async () => {
+test("EmailJS includes the private key in server-side requests", async () => {
   const original = {
     serviceId: process.env.EMAILJS_SERVICE_ID,
     publicKey: process.env.EMAILJS_PUBLIC_KEY,
@@ -127,7 +127,7 @@ test("EmailJS sends with the public key only and does not include a private key"
   let requestBody;
   process.env.EMAILJS_SERVICE_ID = "service_test";
   process.env.EMAILJS_PUBLIC_KEY = "public_test";
-  process.env.EMAILJS_PRIVATE_KEY = "must_not_be_sent";
+  process.env.EMAILJS_PRIVATE_KEY = "private_test";
   process.env.EMAILJS_SENDER_EMAIL = "sender@example.com";
   globalThis.fetch = async (_url, options) => {
     requestBody = JSON.parse(options.body);
@@ -141,8 +141,7 @@ test("EmailJS sends with the public key only and does not include a private key"
     });
 
     assert.equal(requestBody.user_id, "public_test");
-    assert.equal("accessToken" in requestBody, false);
-    assert.equal(JSON.stringify(requestBody).includes("must_not_be_sent"), false);
+    assert.equal(requestBody.accessToken, "private_test");
   } finally {
     globalThis.fetch = original.fetch;
     for (const [key, value] of Object.entries({
