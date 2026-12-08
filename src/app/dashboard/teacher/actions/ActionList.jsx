@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { toast } from "sonner";
 import {
     ClipboardList,
     X,
@@ -102,6 +103,9 @@ function ActionModal({ action, filters, onClose, onAssigned }) {
                 return;
             }
 
+            if (response.data?.notificationWarning) {
+                toast.error(response.data.notificationWarning);
+            }
             setMessage(response.data?.message || "Action assigned successfully.");
             onAssigned?.();
         } catch (err) {

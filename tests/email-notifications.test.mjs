@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   assertEmailJsConfigured,
+  buildStudentAssignmentTemplateParams,
   buildStudentReviewTemplateParams,
   buildTeacherDigestTemplateParams,
 } from "../src/lib/emailNotifications.mjs";
@@ -44,9 +45,46 @@ test("student review template uses a readable status and feedback", () => {
   assert.deepEqual(params, {
     student_name: "Alex",
     action_title: "Lab report",
+    notification_title: "Submission reviewed",
+    notification_message: "Your teacher has responded to your submission.",
     status: "Resubmission required",
-    feedback: "Please add the missing page.",
+    details_heading: "Teacher feedback",
+    details: "Please add the missing page.",
+    course_code: "—",
+    semester: "—",
+    target_category: "—",
+    due_date: "—",
     teacher_name: "Dr. Teacher",
+    feedback: "Please add the missing page.",
+  });
+});
+
+test("student assignment template includes action details and a localized due date", () => {
+  const params = buildStudentAssignmentTemplateParams({
+    studentName: "Alex",
+    actionTitle: "Lab report",
+    actionDescription: "Submit the report PDF.",
+    teacherName: "Dr. Teacher",
+    courseCode: "26CA201",
+    semester: 2,
+    targetCategory: "Growing",
+    dueAt: "2026-12-10T11:30:00.000Z",
+  });
+
+  assert.deepEqual(params, {
+    student_name: "Alex",
+    action_title: "Lab report",
+    notification_title: "New action assigned",
+    notification_message: "Dr. Teacher has assigned a new action to you.",
+    status: "Assigned",
+    details_heading: "Action instructions",
+    details: "Submit the report PDF.",
+    course_code: "26CA201",
+    semester: 2,
+    target_category: "Growing",
+    due_date: "10 Dec 2026, 5:00 pm",
+    teacher_name: "Dr. Teacher",
+    action_description: "Submit the report PDF.",
   });
 });
 

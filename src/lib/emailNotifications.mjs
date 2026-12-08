@@ -92,11 +92,52 @@ export function buildStudentReviewTemplateParams({
   feedback,
   teacherName,
 }) {
+  const readableStatus = status === "approved" ? "Approved" : "Resubmission required";
+
   return {
     student_name: studentName,
     action_title: actionTitle,
-    status: status === "approved" ? "Approved" : "Resubmission required",
-    feedback: feedback || "No additional feedback.",
+    notification_title: "Submission reviewed",
+    notification_message: "Your teacher has responded to your submission.",
+    status: readableStatus,
+    details_heading: "Teacher feedback",
+    details: feedback || "No additional feedback.",
+    course_code: "—",
+    semester: "—",
+    target_category: "—",
+    due_date: "—",
     teacher_name: teacherName,
+    feedback: feedback || "No additional feedback.",
+  };
+}
+
+export function buildStudentAssignmentTemplateParams({
+  studentName,
+  actionTitle,
+  actionDescription,
+  teacherName,
+  courseCode,
+  semester,
+  targetCategory,
+  dueAt,
+}) {
+  return {
+    student_name: studentName,
+    action_title: actionTitle,
+    notification_title: "New action assigned",
+    notification_message: `${teacherName} has assigned a new action to you.`,
+    status: "Assigned",
+    details_heading: "Action instructions",
+    details: actionDescription || "No additional description.",
+    course_code: courseCode,
+    semester,
+    target_category: targetCategory,
+    due_date: new Date(dueAt).toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }),
+    teacher_name: teacherName,
+    action_description: actionDescription || "No additional description.",
   };
 }

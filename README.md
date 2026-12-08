@@ -94,7 +94,7 @@ The admin panel's **Student promotion** tab can promote an individual student, a
 
 ## Email notifications
 
-EmailJS sends one daily digest per teacher containing all unnotified student submissions (action, student name, roll number, semester, and section). The Vercel Cron Job runs daily at 11:30 UTC, which is 5:00 PM in Asia/Kolkata. Students are emailed when a teacher changes their submission status.
+EmailJS sends one daily digest per teacher containing all unnotified student submissions (action, student name, roll number, semester, and section). The Vercel Cron Job runs daily at 11:30 UTC, which is 5:00 PM in Asia/Kolkata. Students are emailed when an action is assigned to them and when a teacher changes their submission status. Both student notifications use the same `EMAILJS_STUDENT_REVIEW_TEMPLATE_ID` template. The template can use `{{student_name}}`, `{{action_title}}`, `{{notification_title}}`, `{{notification_message}}`, `{{status}}`, `{{details_heading}}`, `{{details}}`, `{{course_code}}`, `{{semester}}`, `{{target_category}}`, `{{due_date}}`, and `{{teacher_name}}`.
 
 1. Connect the Google sender account as an EmailJS service, then create a teacher-digest template and a student-review template.
 2. Set each template's recipient to `{{to_email}}`. The digest template can render `{{teacher_name}}`, `{{submission_count}}`, and `{{submissions_html}}` (or `{{submissions_text}}`). The review template can render `{{student_name}}`, `{{action_title}}`, `{{status}}`, `{{feedback}}`, and `{{teacher_name}}`.

@@ -4,10 +4,19 @@ import { cookies } from "next/headers";
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
 import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
+import {
+    assertEmailJsConfigured,
+    buildStudentAssignmentTemplateParams,
+    sendEmailJsTemplate,
+} from "@/lib/emailNotifications.mjs";
 
 const VALID_CATEGORIES = ["Gradual", "Growing", "Gallant"];
 const DUPLICATE_ASSIGNMENT_MESSAGE =
     "This action has already been assigned to one or more eligible students for the selected assessment, course, section, semester, program, and category.";
+
+function delay(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
 
 export async function POST(request, { params }) {
     let client;
@@ -473,6 +482,76 @@ export async function POST(request, { params }) {
         transactionStarted = false;
 
         const insertedCount = insertResult.rowCount;
+        let notificationWarning;
+        let notificationSentCount = 0;
+
+        if (insertedCount > 0) {
+            try {
+                const studentResult = await client.query(
+                    `SELECT u.mail_id AS student_email,
+                            u.name AS student_name
+                     FROM public.action_assignments aa
+                     JOIN public.course_enrollment ce
+                       ON ce.id = aa.enrollment_id
+                     JOIN public.students s
+                       ON s.university_roll_no = ce.student_id
+                     JOIN public.users u
+                       ON u.unique_id = s.user_id
+                      AND u.role = 'student'
+                      AND u.is_active = TRUE
+                     WHERE aa.assignment_id = ANY($1::bigint[])
+                     ORDER BY u.name, s.university_roll_no`,
+                    [insertResult.rows.map((row) => row.assignment_id)]
+                );
+                client.release();
+                client = null;
+                const templateId = process.env.EMAILJS_STUDENT_REVIEW_TEMPLATE_ID;
+
+                if (studentResult.rowCount > 0) {
+                    assertEmailJsConfigured(templateId);
+                }
+
+                let failedCount = 0;
+                for (const [index, student] of studentResult.rows.entries()) {
+                    if (index > 0) await delay(1100);
+
+                    try {
+                        await sendEmailJsTemplate({
+                            templateId,
+                            templateParams: {
+                                to_email: student.student_email,
+                                ...buildStudentAssignmentTemplateParams({
+                                    studentName: student.student_name,
+                                    actionTitle: action.title,
+                                    actionDescription: action.description,
+                                    teacherName: teacher.name,
+                                    courseCode,
+                                    semester,
+                                    targetCategory: category,
+                                    dueAt,
+                                }),
+                            },
+                        });
+                        notificationSentCount += 1;
+                    } catch (error) {
+                        failedCount += 1;
+                        console.error(
+                            "Action assignment email failed:",
+                            error
+                        );
+                    }
+                }
+
+                if (failedCount > 0) {
+                    notificationWarning = `Action assigned, but email could not be sent to ${failedCount} student(s).`;
+                }
+            } catch (error) {
+                console.error("Student action-assignment email notifications failed:", error);
+                notificationWarning =
+                    "Action assigned, but student notification emails could not be sent.";
+            }
+        }
+
         return NextResponse.json({
             message:
                 insertedCount > 0
@@ -481,6 +560,8 @@ export async function POST(request, { params }) {
             eligibleCount: eligibleStudents.length,
             insertedCount,
             alreadyAssignedCount: 0,
+            notificationSentCount,
+            ...(notificationWarning ? { notificationWarning } : {}),
         });
     } catch (error) {
         if (client && transactionStarted) {
