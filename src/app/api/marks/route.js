@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
 import cloudinary from "@/config/cloudinary.config";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 export const runtime = "nodejs";
 
@@ -11,7 +11,7 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 async function getAuthenticatedTeacher() {
   const cookieStore = await cookies();
-  const email = getTeacherEmailFromSession(
+  const email = await getActiveTeacherEmailFromSession(
     cookieStore.get(SESSION_COOKIE)?.value
   );
   const teacher = email ? await getUser(email) : null;
@@ -62,6 +62,31 @@ export async function POST(req) {
     if (!marksData || !Array.isArray(marksData) || marksData.length === 0) {
       return NextResponse.json(
         { error: "No records found to insert." },
+        { status: 400 }
+      );
+    }
+
+    const invalidMarksData = marksData.some((record) => {
+      if (!record || typeof record !== "object") return true;
+      const marksText = String(record.marks ?? "").trim();
+      const marksStatus = String(record.marksStatus ?? "").trim().toLowerCase();
+      const marksNeedStatus =
+        marksText === "" ||
+        marksText.toLowerCase() === "absent" ||
+        Number(marksText) === 0;
+
+      return (
+        (marksStatus && !["absent", "detain"].includes(marksStatus)) ||
+        (marksNeedStatus && !marksStatus) ||
+        (!marksNeedStatus && marksStatus) ||
+        (marksText !== "" &&
+          marksText.toLowerCase() !== "absent" &&
+          !Number.isFinite(Number(marksText)))
+      );
+    });
+    if (invalidMarksData) {
+      return NextResponse.json(
+        { error: "Marks must be numeric, and blank or zero marks require a Detain or Absent status." },
         { status: 400 }
       );
     }
@@ -195,7 +220,12 @@ export async function POST(req) {
 
     for (const record of marksData) {
       const studentRoll = record.roll;
-      const obtainedMark = record.absent === "Yes" ? null : Number(record.correctedMarks || record.marks);
+      const marksText = String(record.correctedMarks ?? record.marks ?? "").trim();
+      const obtainedMark =
+        marksText === "" || marksText.toLowerCase() === "absent"
+          ? null
+          : Number(marksText);
+      const marksStatus = String(record.marksStatus ?? "").trim().toLowerCase() || null;
       const maxMark = Number(record.maxMarks) || 100;
       const attendancePct = record.attendance ? Number(record.attendance) : null;
       const observationValue = record.facultyObservation ?? record.observation;
@@ -221,6 +251,7 @@ export async function POST(req) {
            type, 
            max_mark, 
            obtained_mark, 
+           marks_status,
            attendance_pct, 
            faculty_observation,
            course_id, 
@@ -229,11 +260,12 @@ export async function POST(req) {
            academic_year,
            import_id
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);`,
         [
           type,
           maxMark,
           obtainedMark,
+          marksStatus,
           attendancePct,
           observation,
           courseId,

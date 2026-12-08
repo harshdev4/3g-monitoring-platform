@@ -1,63 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { execFile as execFileCallback } from "node:child_process";
-import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import cloudinary from "@/config/cloudinary.config";
 import pool from "@/config/db.config";
-import { getSessionFromToken, SESSION_COOKIE } from "@/lib/auth";
-import { getBinPath } from "compress-pdf";
+import { getActiveSessionFromToken, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 export const runtime = "nodejs";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const execFile = promisify(execFileCallback);
-
-async function compressPdf(buffer) {
-  const tempDirectory = await mkdtemp(path.join(os.tmpdir(), "student-pdf-"));
-  const inputPath = path.join(tempDirectory, "input.pdf");
-  const outputPath = path.join(tempDirectory, "compressed.pdf");
-
-  try {
-    await writeFile(inputPath, buffer, { flag: "wx" });
-    await execFile(
-      getBinPath(process.platform),
-      [
-        "-q",
-        "-dNOPAUSE",
-        "-dBATCH",
-        "-dSAFER",
-        "-dSimulateOverprint=true",
-        "-sDEVICE=pdfwrite",
-        "-dCompatibilityLevel=1.4",
-        "-dPDFSETTINGS=/ebook",
-        "-dEmbedAllFonts=true",
-        "-dSubsetFonts=true",
-        "-dAutoRotatePages=/None",
-        "-dColorImageDownsampleType=/Bicubic",
-        "-dColorImageResolution=100",
-        "-dGrayImageDownsampleType=/Bicubic",
-        "-dGrayImageResolution=100",
-        "-dMonoImageDownsampleType=/Bicubic",
-        "-dMonoImageResolution=100",
-        `-sOutputFile=${outputPath}`,
-        inputPath,
-      ],
-      {
-        windowsHide: true,
-        timeout: 120_000,
-        maxBuffer: 4 * 1024 * 1024,
-      }
-    );
-
-    return await readFile(outputPath);
-  } finally {
-    await rm(tempDirectory, { recursive: true, force: true });
-  }
-}
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 function uploadEvidence(buffer) {
   return new Promise((resolve, reject) => {
@@ -105,7 +55,7 @@ export async function POST(request, context) {
   let uploaded;
   try {
     const cookieStore = await cookies();
-    const session = getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
+    const session = await getActiveSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
     if (session?.role !== "student") {
       return NextResponse.json({ error: "Student sign-in is required." }, { status: 401 });
     }
@@ -129,7 +79,7 @@ export async function POST(request, context) {
       return NextResponse.json({ error: "The selected file is empty." }, { status: 400 });
     }
     if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: "Files must be 10 MB or smaller." }, { status: 413 });
+      return NextResponse.json({ error: "Files must be 5 MB or smaller." }, { status: 413 });
     }
 
     const assignmentResult = await pool.query(
@@ -167,28 +117,7 @@ export async function POST(request, context) {
       );
     }
 
-    let compressedBuffer;
-    try {
-      const compressedPdf = await compressPdf(fileBuffer);
-      compressedBuffer = Buffer.from(
-        compressedPdf.length < fileBuffer.length ? compressedPdf : fileBuffer
-      );
-    } catch (error) {
-      console.error("Student evidence PDF compression failed:", error);
-      return NextResponse.json(
-        { error: "Unable to compress this PDF. Try another PDF file." },
-        { status: 422 }
-      );
-    }
-
-    if (compressedBuffer.length > MAX_FILE_SIZE) {
-      return NextResponse.json(
-        { error: "The compressed PDF must be 10 MB or smaller." },
-        { status: 413 }
-      );
-    }
-
-    uploaded = await uploadEvidence(compressedBuffer);
+    uploaded = await uploadEvidence(fileBuffer);
     const savedResult = await pool.query(
       `INSERT INTO public.student_action_submissions (
          assignment_id,
@@ -230,7 +159,7 @@ export async function POST(request, context) {
         uploaded.resource_type,
         uploaded.format || null,
         file.name,
-        compressedBuffer.length,
+        fileBuffer.length,
       ]
     );
 

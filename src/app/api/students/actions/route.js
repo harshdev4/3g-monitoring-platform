@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import pool from "@/config/db.config";
-import { getSessionFromToken, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveSessionFromToken, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 async function getStudentSession() {
   const cookieStore = await cookies();
-  const session = getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
+  const session = await getActiveSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
   return session?.role === "student" ? session : null;
 }
 

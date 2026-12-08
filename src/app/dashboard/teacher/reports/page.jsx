@@ -54,7 +54,7 @@ function createReportLayout() {
       label: "Pre-MSE (Based on previous semester performance)",
       start: 4,
       fields: [
-        { key: "pre_mse_mark", maxKey: "pre_mse_max_mark", label: "Marks", width: 18, kind: "marks" },
+        { key: "pre_mse_mark", maxKey: "pre_mse_max_mark", statusKey: "pre_mse_marks_status", label: "Marks", width: 18, kind: "marks" },
         { key: "pre_mse_observation", label: "Observations", width: 34 },
       ],
     },
@@ -63,7 +63,7 @@ function createReportLayout() {
       start: 6,
       fields: [
         { key: "mse_1_attendance_pct", label: "Attendance (%)", width: 16 },
-        { key: "mse_1_mark", maxKey: "mse_1_max_mark", label: "Marks", width: 18, kind: "marks" },
+        { key: "mse_1_mark", maxKey: "mse_1_max_mark", statusKey: "mse_1_marks_status", label: "Marks", width: 18, kind: "marks" },
         { key: "mse_1_observation", label: "Observations", width: 34 },
       ],
     },
@@ -72,14 +72,15 @@ function createReportLayout() {
       start: 9,
       fields: [
         { key: "mse_2_attendance_pct", label: "Attendance (%)", width: 16 },
-        { key: "mse_2_mark", maxKey: "mse_2_max_mark", label: "Marks", width: 18, kind: "marks" },
+        { key: "mse_2_mark", maxKey: "mse_2_max_mark", statusKey: "mse_2_marks_status", label: "Marks", width: 18, kind: "marks" },
         { key: "mse_2_observation", label: "Observations", width: 34 },
       ],
     },
   ];
   columns.push(
     ...groups.flatMap(({ fields }) => fields),
-    { key: "category_movement", label: "Category Movement", width: 30 }
+    { key: "category_movement", label: "Category Movement", width: 30 },
+    { key: "actions_taken", label: "Actions Taken (Category)", width: 42 },
   );
   return { columns, fixedHeaders, groups };
 }
@@ -95,7 +96,14 @@ const formatReportValue = (value) => {
   return value;
 };
 
-async function downloadReport({ report, actions = [], teacher, title, filters }) {
+async function downloadReport({
+  report,
+  actions = [],
+  teacher,
+  title,
+  filters,
+  finalObservation = "",
+}) {
   const [
     { createWorkbook, addWorksheet },
     { workbookToBytes },
@@ -208,7 +216,12 @@ async function downloadReport({ report, actions = [], teacher, title, filters })
   }
 
   const movementColumn = columns.length;
-  setCell(worksheet, 7, movementColumn, "Category Movement", headerStyle);
+  setCell(worksheet, 7, movementColumn - 1, "Category Movement", headerStyle);
+  mergeCells(
+    worksheet,
+    `${getColumnLetter(movementColumn - 1)}7:${getColumnLetter(movementColumn - 1)}8`
+  );
+  setCell(worksheet, 7, movementColumn, "Actions Taken (Category)", headerStyle);
   mergeCells(
     worksheet,
     `${getColumnLetter(movementColumn)}7:${getColumnLetter(movementColumn)}8`
@@ -226,6 +239,7 @@ async function downloadReport({ report, actions = [], teacher, title, filters })
     const rowValues = columns.map((column) => {
       if (column.key === "serial") return index + 1;
       if (column.key === "category_movement") return student.category_movement;
+      if (column.key === "actions_taken") return formatReportValue(student.actions_taken);
       const stage = column.key.startsWith("pre_mse_")
         ? "pre_mse"
         : column.key.startsWith("mse_1_")
@@ -237,6 +251,10 @@ async function downloadReport({ report, actions = [], teacher, title, filters })
       if (column.kind === "marks") {
         const mark = formatReportValue(student[column.key]);
         const maximum = formatReportValue(student[column.maxKey]);
+        const status = student[column.statusKey];
+        if (status && (mark === "" || Number(mark) === 0)) {
+          return status.charAt(0).toUpperCase() + status.slice(1);
+        }
         return mark === "" ? "" : maximum === "" ? mark : `${mark} / ${maximum}`;
       }
       return formatReportValue(student[column.key]);
@@ -266,11 +284,16 @@ async function downloadReport({ report, actions = [], teacher, title, filters })
     setRowHeight(worksheet, row, 30);
   });
   const observationRow = actionsStart + actionItems.length + 1;
-  setCell(worksheet, observationRow, 1, "Observation:", actionHeadingStyle);
+  setCell(worksheet, observationRow, 1, "Final Observation:", actionHeadingStyle);
   mergeCells(worksheet, `A${observationRow}:${lastColumnLetter}${observationRow}`);
-  setRowHeight(worksheet, observationRow, 40);
-  setCell(worksheet, observationRow + 2, 1, "Signature of Faculty Member", metadataStyle);
-  mergeCells(worksheet, `A${observationRow + 2}:D${observationRow + 2}`);
+  const observationLines = finalObservation
+    .split(/\r?\n/)
+    .reduce((total, line) => total + Math.max(1, Math.ceil(line.length / 140)), 0);
+  setCell(worksheet, observationRow + 1, 1, finalObservation, bodyStyle);
+  mergeCells(worksheet, `A${observationRow + 1}:${lastColumnLetter}${observationRow + 1}`);
+  setRowHeight(worksheet, observationRow + 1, Math.min(409, Math.max(40, observationLines * 18)));
+  setCell(worksheet, observationRow + 3, 1, "Signature of Faculty Member", metadataStyle);
+  mergeCells(worksheet, `A${observationRow + 3}:D${observationRow + 3}`);
 
   setColumnWidths(
     worksheet,
@@ -316,6 +339,8 @@ export default function TeacherReportsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [isObservationModalOpen, setIsObservationModalOpen] = useState(false);
+  const [finalObservation, setFinalObservation] = useState("");
 
   const programs = useMemo(
     () => [...new Set(assignedCourses.map((course) => course.program).filter(Boolean))],
@@ -362,8 +387,9 @@ export default function TeacherReportsPage() {
     [assignedCourses, program, semester, section, courseCode]
   );
 
-  const generateReport = async (event) => {
-    event.preventDefault();
+  const generateReport = async (observation = "") => {
+    if (loading) return;
+
     setLoading(true);
     setError("");
     setSuccess("");
@@ -396,6 +422,7 @@ export default function TeacherReportsPage() {
         actions: result.actions,
         teacher: result.teacher ?? { name: teacherName, empId: teacherEmpId },
         title,
+        finalObservation: observation,
         filters: {
           program,
           semester,
@@ -408,12 +435,28 @@ export default function TeacherReportsPage() {
         },
       });
       setSuccess(`${result.rows.length} student record(s) included in the downloaded report.`);
+      setIsObservationModalOpen(false);
     } catch (reportError) {
       console.error("Teacher report generation failed:", reportError);
       setError(reportError.message || "Unable to generate the report.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGenerateReport = (event) => {
+    event.preventDefault();
+    if (loading) return;
+
+    setError("");
+    setSuccess("");
+    if (reportType !== "master") {
+      setFinalObservation("");
+      setIsObservationModalOpen(true);
+      return;
+    }
+
+    void generateReport();
   };
 
   const selectClass = "h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -439,7 +482,7 @@ export default function TeacherReportsPage() {
           </header>
 
           <form
-            onSubmit={generateReport}
+            onSubmit={handleGenerateReport}
             className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6"
           >
             <h2 className="mb-4 text-base font-semibold text-slate-900">
@@ -572,14 +615,81 @@ export default function TeacherReportsPage() {
                   MSE-1 also includes available Pre-MSE results, and MSE-2
                   includes available results from all three stages. Category
                   Movement compares the selected category with the previous stage.
-                  Students who remain Gradual are highlighted, and teacher actions
-                  for the selected assessment appear below the student list.
+                  Students who remain Gradual are highlighted. Marks Status is
+                  shown for blank or zero marks, and each student row lists
+                  actions taken with the target category.
                 </p>
               </div>
             </div>
           </section>
         </div>
       </main>
+      {isObservationModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="absolute inset-0 cursor-default bg-slate-950/40 backdrop-blur-sm"
+            aria-label="Close final observation dialog"
+            onClick={() => {
+              if (!loading) setIsObservationModalOpen(false);
+            }}
+          />
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="final-observation-title"
+            aria-describedby="final-observation-description"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void generateReport(finalObservation);
+            }}
+            className="relative w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h2 id="final-observation-title" className="text-lg font-semibold text-slate-900">
+              Add final observation
+            </h2>
+            <p id="final-observation-description" className="mt-1 text-sm text-slate-600">
+              This text will appear at the bottom of the Excel report.
+            </p>
+            <label htmlFor="final-observation" className={`${labelClass} mt-4`}>
+              Final observation
+            </label>
+            <textarea
+              id="final-observation"
+              value={finalObservation}
+              onChange={(event) => setFinalObservation(event.target.value)}
+              className="mt-1 min-h-32 w-full resize-y rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="Enter the final observation for this report..."
+              required
+              autoFocus
+              disabled={loading}
+            />
+            {error && (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setIsObservationModalOpen(false)}
+                disabled={loading}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading || !finalObservation.trim()}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading && <LoaderCircle size={16} className="animate-spin" />}
+                {loading ? "Generating..." : "Generate & download"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

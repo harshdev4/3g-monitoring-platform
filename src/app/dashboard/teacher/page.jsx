@@ -1,15 +1,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 import getUser from "@/app/api/users/getUser";
 import Header from "@/components/dashboard/Header";
 import UserWorkSpace from "@/components/dashboard/UserWorkSpace";
-import AttentionCard from "@/components/teacher/AttentionCard";
 import DashboardFilters from "@/components/teacher/DashboardFilters";
 import DashboardMatricSection from "@/components/teacher/DashboardMatricSection";
-import DistributionCard from "@/components/teacher/DistributionCard";
-import MetricCards from "@/components/teacher/MetricCards";
-import ProgressionCard from "@/components/teacher/ProgressionCard";
+import TeacherAssessmentAnalytics from "@/components/teacher/TeacherAssessmentAnalytics";
 import ActionEvidenceMonitoring from "@/components/teacher/ActionEvidenceMonitoring";
 import StudentPageStudentTableSection from "@/components/teacher/StudentPageTableSection";
 import TeacherStoreInitializer from "@/components/mapper/TeacherStoreInitializer";
@@ -17,7 +14,7 @@ import BackButton from "@/components/dashboard/BackButton";
 
 const page = async () => {
   const cookieStore = await cookies();
-  const teacherEmail = getTeacherEmailFromSession(
+  const teacherEmail = await getActiveTeacherEmailFromSession(
     cookieStore.get(SESSION_COOKIE)?.value,
   );
   const teacher = teacherEmail ? await getUser(teacherEmail) : null;
@@ -48,15 +45,7 @@ const page = async () => {
           <DashboardMatricSection />
         </div>
 
-        {/* Charts */}
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <DistributionCard
-            subtitle="Current aggregate · MSE-1 & checkpoint"
-            note=""
-          />
-
-          <ProgressionCard />
-        </div>
+        <TeacherAssessmentAnalytics />
 
         {/* Students */}
         <div className="mt-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, RefreshCw, Save, X } from "lucide-react";
 import DashboardFilters from "@/components/teacher/DashboardFilters";
 import useTeacherStore from "@/store/useTeacherStore";
 // Import modular fragments
@@ -32,8 +32,73 @@ const UploadMarks = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionWarning, setSubmissionWarning] = useState("");
+  const [individualMarksOpen, setIndividualMarksOpen] = useState(false);
+  const [individualStudents, setIndividualStudents] = useState([]);
+  const [individualStudentsLoading, setIndividualStudentsLoading] = useState(false);
+  const [individualStudentsError, setIndividualStudentsError] = useState("");
+  const [individualMarksSaving, setIndividualMarksSaving] = useState(false);
+  const [individualForm, setIndividualForm] = useState({
+    rollNo: "",
+    maxMark: "100",
+    marks: "",
+    marksStatus: "",
+    attendance: "",
+    facultyObservation: "",
+  });
 
   const activeFilters = useTeacherStore((state) => state.filters);
+  const individualFiltersReady = Boolean(
+    activeFilters.semester &&
+    activeFilters.className &&
+    activeFilters.courses &&
+    activeFilters.academicYear &&
+    activeFilters.assessment
+  );
+  const selectedIndividualStudent = individualStudents.find(
+    (student) => student.university_roll_no === individualForm.rollNo
+  );
+
+  useEffect(() => {
+    if (!individualMarksOpen || !individualFiltersReady) return undefined;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      semester: String(activeFilters.semester),
+      className: activeFilters.className,
+      courseCode: activeFilters.courses,
+      academicYear: activeFilters.academicYear,
+      assessment: activeFilters.assessment,
+    });
+    fetch(`/api/marks/individual?${params.toString()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to load enrolled students.");
+        }
+        setIndividualStudents(Array.isArray(result.students) ? result.students : []);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setIndividualStudents([]);
+          setIndividualStudentsError(error.message || "Unable to load enrolled students.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIndividualStudentsLoading(false);
+      });
+    return () => controller.abort();
+  }, [
+    individualMarksOpen,
+    individualFiltersReady,
+    activeFilters.semester,
+    activeFilters.className,
+    activeFilters.courses,
+    activeFilters.academicYear,
+    activeFilters.assessment,
+  ]);
+
   useEffect(() => {
     const fetchHistory = async () => {
       try {
@@ -66,43 +131,70 @@ const UploadMarks = () => {
 
     const validatedRows = rows.map((row) => {
       const max = Number(row.maxMarks) || Number(overrideMax);
-      const numericMarks = Number(row.marks);
+      const marksText = String(row.marks ?? "").trim();
+      const numericMarks = marksText === "" ? Number.NaN : Number(marksText);
       const numericAtt = Number(row.attendance);
-      let absent = row.marks === '' || String(row.marks).toLowerCase() === 'absent' || row.attendance === '0' || row.attendance === '' ? 'Yes' : 'No';
+      const marksStatus = String(row.marksStatus ?? "").trim().toLowerCase();
+      const marksNeedStatus =
+        marksText === "" ||
+        marksText.toLowerCase() === "absent" ||
+        numericMarks === 0;
+      const absent = marksStatus === "absent" ? "Yes" : "No";
       let status = 'valid';
       let statusText = 'Valid';
       let correctedMarks = null;
 
-      if (rollCounts[row.roll] > 1) {
+      if (marksStatus && !["absent", "detain"].includes(marksStatus)) {
+        status = 'error';
+        statusText = 'Marks status must be Detain or Absent';
+        errors++;
+      } else if (marksNeedStatus && !marksStatus) {
+        status = 'error';
+        statusText = 'Enter Detain or Absent for blank or zero marks';
+        errors++;
+      } else if (!marksNeedStatus && marksStatus) {
+        status = 'error';
+        statusText = 'Marks status is only for blank or zero marks';
+        errors++;
+      } else if (
+        marksText !== "" &&
+        marksText.toLowerCase() !== "absent" &&
+        !Number.isFinite(numericMarks)
+      ) {
+        status = 'error';
+        statusText = 'Marks must be a number or blank';
+        errors++;
+      } else if (rollCounts[row.roll] > 1) {
         status = 'error';
         statusText = 'Duplicate roll · Remove/Edit';
         errors++;
-      } else if (absent === 'No' && (isNaN(numericAtt) || numericAtt < 0 || numericAtt > 100)) {
+      } else if (!marksStatus && absent === 'No' && (isNaN(numericAtt) || numericAtt < 0 || numericAtt > 100)) {
         status = 'error';
         statusText = 'Attendance must be 0-100%';
         errors++;
-      } else if (absent === 'No' && numericMarks > max) {
+      } else if (!marksStatus && absent === 'No' && numericMarks > max) {
         status = 'corrected';
         statusText = `Exceeds max (${max}) · Corrected to ${max}`;
         correctedMarks = max.toString();
         errors++;
-      } else if (absent === 'No' && numericMarks < 0) {
+      } else if (!marksStatus && absent === 'No' && numericMarks < 0) {
         status = 'corrected';
         statusText = `Negative max detected (marks<0)`;
         correctedMarks = "Not allow";
         errors++;
-      } else if (absent === 'Yes') {
-        status = 'absent';
-        statusText = 'Valid · Absent';
-        correctedMarks = '—';
+      } else if (marksStatus) {
+        statusText = `Valid · ${marksStatus === "absent" ? "Absent" : "Detain"}`;
       }
       return {
         ...row,
+        marksStatus,
         absent,
         validationStatus: status,
         validationText: statusText,
         correctedMarks,
-        three_g_category: null,
+        three_g_category: ["absent", "detain"].includes(marksStatus)
+          ? "Gradual"
+          : null,
       };
     });
 
@@ -112,6 +204,7 @@ const UploadMarks = () => {
         const marks = Number(row.marks);
         if (
           row.validationStatus !== "valid" ||
+          row.marksStatus ||
           row.absent === "Yes" ||
           !Number.isFinite(marks) ||
           !Number.isFinite(max) ||
@@ -175,6 +268,7 @@ const UploadMarks = () => {
         maxMarks: ["maxmarks", "maximummarks"],
         marks: ["marksobtained", "obtainedmarks"],
         attendance: ["attendancepercentage", "attendance"],
+        marksStatus: ["marksstatus", "status", "label"],
         facultyObservation: ["facultyobservation", "observation"],
       };
       const getColumnIndexes = (headerRow) => Object.fromEntries(
@@ -205,6 +299,9 @@ const UploadMarks = () => {
           maxMarks: row[columns.maxMarks] ?? "",
           marks: row[columns.marks] ?? "",
           attendance: row[columns.attendance] ?? "",
+          marksStatus: columns.marksStatus >= 0
+            ? row[columns.marksStatus] ?? ""
+            : "",
           facultyObservation: columns.facultyObservation >= 0
             ? row[columns.facultyObservation] ?? ""
             : "",
@@ -377,7 +474,7 @@ const downloadTemplate = async () => {
       titleStyle
     );
 
-    mergeCells(worksheet, "A1:E1");
+    mergeCells(worksheet, "A1:F1");
 
     // Row 2: Subject details
     setCell(
@@ -388,7 +485,7 @@ const downloadTemplate = async () => {
       subjectStyle
     );
 
-    mergeCells(worksheet, "A2:E2");
+    mergeCells(worksheet, "A2:F2");
 
     // Row 3: Spacer
     setCell(worksheet, 3, 1, "");
@@ -402,9 +499,10 @@ const downloadTemplate = async () => {
         "Max Marks",
         "Marks Obtained",
         "Attendance Percentage",
+        "Marks Status",
       ],
       {
-        styleIds: Array(5).fill(tableHeaderStyle),
+        styleIds: Array(6).fill(tableHeaderStyle),
       }
     );
 
@@ -418,11 +516,13 @@ const downloadTemplate = async () => {
           null,
           null,
           null,
+          null,
         ],
         {
           styleIds: [
             rollNumberStyle,
             studentNameStyle,
+            marksStyle,
             marksStyle,
             marksStyle,
             marksStyle,
@@ -438,6 +538,7 @@ const downloadTemplate = async () => {
       16, // Max Marks
       20, // Marks Obtained
       26, // Attendance Percentage
+      20, // Marks Status
     ]);
 
     // Keep title, subject, spacer and headers visible while scrolling
@@ -547,6 +648,82 @@ const downloadTemplate = async () => {
     }
   }
 
+  const openIndividualMarksModal = () => {
+    if (!individualFiltersReady) {
+      toast.error("Select a class, course, semester, academic year, and assessment first.");
+      return;
+    }
+    setIndividualForm({
+      rollNo: "",
+      maxMark: maxMarks,
+      marks: "",
+      marksStatus: "",
+      attendance: "",
+      facultyObservation: "",
+    });
+    setIndividualStudents([]);
+    setIndividualStudentsLoading(true);
+    setIndividualStudentsError("");
+    setIndividualMarksOpen(true);
+  };
+
+  const submitIndividualMarks = async (event) => {
+    event.preventDefault();
+    const marksText = individualForm.marks.trim();
+    const marksStatus = individualForm.marksStatus.trim().toLowerCase();
+    const marksNeedStatus =
+      marksText === "" ||
+      marksText.toLowerCase() === "absent" ||
+      Number(marksText) === 0;
+    if (marksNeedStatus && !marksStatus) {
+      toast.error("Choose Absent or Detain when marks are blank or zero.");
+      return;
+    }
+    if (!marksNeedStatus && marksStatus) {
+      toast.error("Absent or Detain status is only allowed when marks are blank or zero.");
+      return;
+    }
+
+    setIndividualMarksSaving(true);
+    try {
+      const response = await fetch("/api/marks/individual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filters: activeFilters,
+          ...individualForm,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to save individual marks.");
+      }
+
+      toast.success(
+        result.updated
+          ? "Student marks updated."
+          : "Student marks added."
+      );
+      setIndividualMarksOpen(false);
+      try {
+        const historyResponse = await fetch("/api/marks/", { cache: "no-store" });
+        const historyResult = await historyResponse.json();
+        if (!historyResponse.ok) {
+          throw new Error(historyResult.error || "Unable to refresh upload history.");
+        }
+        setHistoryData(historyResult.history ?? []);
+        setHistoryError("");
+      } catch {
+        setHistoryError("Marks were saved, but upload history could not be refreshed.");
+        toast.warning("Marks were saved, but upload history could not be refreshed.");
+      }
+    } catch (error) {
+      toast.error(error.message || "Unable to save individual marks.");
+    } finally {
+      setIndividualMarksSaving(false);
+    }
+  };
+
   // Route to History View
   if (activeView === 'history') {
     return (
@@ -588,6 +765,8 @@ const downloadTemplate = async () => {
               processExcel={processExcel}
               maxMarks={maxMarks}
               downloadTemplate={downloadTemplate}
+              onAddIndividual={openIndividualMarksModal}
+              individualDisabled={!individualFiltersReady}
               currentPhase={currentPhase}
               setCurrentPhase={setCurrentPhase}
             />
@@ -660,6 +839,179 @@ const downloadTemplate = async () => {
 
         </main>
       </div>
+      {individualMarksOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="individual-marks-title"
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="individual-marks-title" className="text-base font-semibold text-slate-800">
+                  Add marks for one student
+                </h2>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {activeFilters.courseName || activeFilters.courses} · Semester {activeFilters.semester} · {activeFilters.className} · {activeFilters.academicYear} · {activeFilters.assessment?.toUpperCase()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIndividualMarksOpen(false)}
+                disabled={individualMarksSaving}
+                aria-label="Close individual marks form"
+                className="rounded-md p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {individualStudentsLoading ? (
+              <div role="status" className="flex min-h-32 items-center justify-center gap-2 text-xs text-slate-500">
+                <RefreshCw size={14} className="animate-spin" />
+                Loading enrolled students…
+              </div>
+            ) : individualStudentsError ? (
+              <p role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                {individualStudentsError}
+              </p>
+            ) : individualStudents.length === 0 ? (
+              <p role="status" className="mt-4 rounded-md bg-slate-50 p-4 text-center text-xs text-slate-500">
+                No enrolled students were found for the selected course and class.
+              </p>
+            ) : (
+              <form onSubmit={submitIndividualMarks} className="mt-4 space-y-3">
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Student
+                  <select
+                    value={individualForm.rollNo}
+                    onChange={(event) => {
+                      const student = individualStudents.find(
+                        (item) => item.university_roll_no === event.target.value
+                      );
+                      setIndividualForm({
+                        rollNo: event.target.value,
+                        maxMark: student?.max_mark != null ? String(student.max_mark) : maxMarks,
+                        marks: student?.obtained_mark != null ? String(student.obtained_mark) : "",
+                        marksStatus: student?.marks_status || "",
+                        attendance: student?.attendance_pct != null ? String(student.attendance_pct) : "",
+                        facultyObservation: student?.faculty_observation || "",
+                      });
+                    }}
+                    required
+                    className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="">Select an enrolled student</option>
+                    {individualStudents.map((student) => {
+                      const existingMark = student.marks_status
+                        ? student.marks_status[0].toUpperCase() + student.marks_status.slice(1)
+                        : student.obtained_mark != null
+                          ? `${student.obtained_mark} / ${student.max_mark}`
+                          : "No marks";
+                      return (
+                        <option key={student.university_roll_no} value={student.university_roll_no}>
+                          {student.name} · {student.university_roll_no} · {existingMark}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+
+                {selectedIndividualStudent?.assessment_id && (
+                  <p role="status" className="rounded-md border border-blue-100 bg-blue-50 p-2.5 text-[10px] text-blue-800">
+                    This student already has an assessment record. Saving here updates the latest record.
+                  </p>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Maximum marks
+                    <input
+                      type="number"
+                      min="0.01"
+                      max="9999.99"
+                      step="0.01"
+                      value={individualForm.maxMark}
+                      onChange={(event) => setIndividualForm((form) => ({ ...form, maxMark: event.target.value }))}
+                      required
+                      className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Marks obtained
+                    <input
+                      type="number"
+                      min="0"
+                      max={individualForm.maxMark || undefined}
+                      step="0.01"
+                      value={individualForm.marks}
+                      onChange={(event) => setIndividualForm((form) => ({ ...form, marks: event.target.value }))}
+                      className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Marks status <span className="font-normal text-slate-400">(required for blank or zero marks)</span>
+                    <select
+                      value={individualForm.marksStatus}
+                      onChange={(event) => setIndividualForm((form) => ({ ...form, marksStatus: event.target.value }))}
+                      className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="">No status</option>
+                      <option value="absent">Absent</option>
+                      <option value="detain">Detain</option>
+                    </select>
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Attendance percentage
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={individualForm.attendance}
+                      onChange={(event) => setIndividualForm((form) => ({ ...form, attendance: event.target.value }))}
+                      className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                    />
+                  </label>
+                </div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Faculty observation
+                  <textarea
+                    value={individualForm.facultyObservation}
+                    onChange={(event) => setIndividualForm((form) => ({ ...form, facultyObservation: event.target.value }))}
+                    rows={3}
+                    maxLength={2000}
+                    className="mt-1 w-full resize-y rounded-md border border-slate-300 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  />
+                </label>
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setIndividualMarksOpen(false)}
+                    disabled={individualMarksSaving}
+                    className="rounded-md border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={individualMarksSaving || !individualForm.rollNo}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {individualMarksSaving ? (
+                      <RefreshCw size={13} className="animate-spin" />
+                    ) : (
+                      <Save size={13} />
+                    )}
+                    {individualMarksSaving ? "Saving…" : "Save marks"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
     </>
   );
 };

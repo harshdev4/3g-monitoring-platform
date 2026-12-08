@@ -192,8 +192,9 @@ export const getStudentProgressionHistory = async (filter) => {
         a.student_id,
         a.obtained_mark,
         a.max_mark,
+        a.marks_status,
         CASE
-          WHEN a.obtained_mark IS NULL THEN NULL
+          WHEN a.obtained_mark IS NULL OR a.marks_status IS NOT NULL THEN NULL
           ELSE DENSE_RANK() OVER (
             PARTITION BY a.type, a.course_id
             ORDER BY a.obtained_mark DESC NULLS LAST
@@ -217,8 +218,10 @@ export const getStudentProgressionHistory = async (filter) => {
         student_id,
         obtained_mark,
         max_mark,
+        marks_status,
 
         CASE
+          WHEN marks_status IS NOT NULL THEN 'Gradual'
           WHEN obtained_mark IS NULL
             OR max_mark IS NULL
             OR max_mark <= 0
@@ -248,6 +251,7 @@ export const getStudentProgressionHistory = async (filter) => {
       ca.category,
       ca.obtained_mark AS marks,
       ca.max_mark,
+      ca.marks_status,
       cp.sort_order
 
     FROM checkpoints cp

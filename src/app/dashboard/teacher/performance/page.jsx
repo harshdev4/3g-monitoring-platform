@@ -3,8 +3,7 @@
 import Header from "@/components/dashboard/Header";
 import UserWorkSpace from "@/components/dashboard/UserWorkSpace";
 import DashboardFilters from "@/components/teacher/DashboardFilters";
-import DistributionCard from "@/components/teacher/DistributionCard";
-import ProgressionCard from "@/components/teacher/ProgressionCard";
+import TeacherAssessmentAnalytics from "@/components/teacher/TeacherAssessmentAnalytics";
 import PerformanceMatricSection from "@/components/teacher/PerformanceMatricSection";
 import CheckpointComparison from "./CheckpointComparison";
 import useTeacherStore from "@/store/useTeacherStore";
@@ -60,12 +59,7 @@ export default function TeacherPerformancePage() {
         <div className="mt-3">
           <PerformanceMatricSection {...studentData} />
         </div>
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <DistributionCard
-            subtitle={`${filters.className || "Selected class"} · ${filters.assessment || "Selected assessment"}`}
-          />
-          <ProgressionCard />
-        </div>
+        <TeacherAssessmentAnalytics />
         <div className="py-5">
           <CheckpointComparison apiEndpoint="/api/teachers/checkpoint-comparison" />
         </div>

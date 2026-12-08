@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "@/config/db.config";
 import { createUserSession } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 
 export async function POST(request) {
   try {
@@ -15,18 +16,22 @@ export async function POST(request) {
       `SELECT u.mail_id, u.password, u.role
        FROM users u
        LEFT JOIN teachers t ON t.user_id = u.unique_id
-       WHERE LOWER(u.mail_id) = LOWER($1)
+       WHERE u.is_active = TRUE
+         AND (LOWER(u.mail_id) = LOWER($1)
           OR (u.role IN ('teacher', 'dean') AND t.emp_id = $1)
+         )
        LIMIT 1`,
       [identifier]
     );
     const user = result.rows[0];
-    if (!user || user.password !== password) {
+    if (!user || !(await verifyPassword(password, user.password))) {
       return NextResponse.json({ error: "Invalid email, employee ID, or password." }, { status: 401 });
     }
 
     const session = createUserSession(user.mail_id, user.role);
-    const dashboard = user.role === "student"
+    const dashboard = user.role === "admin"
+      ? "/dashboard/admin"
+      : user.role === "student"
       ? "/dashboard/student"
       : user.role === "dean"
         ? "/dashboard/dean"

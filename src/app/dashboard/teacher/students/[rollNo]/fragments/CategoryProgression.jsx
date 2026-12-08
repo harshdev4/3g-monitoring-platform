@@ -12,6 +12,12 @@ const CategoryProgression = ({
   const formatPercentage = (item) => {
     const obtained = item.marks;
     const maximum = item.max_mark;
+    if (
+      item.marks_status &&
+      (obtained == null || obtained === "" || Number(obtained) === 0)
+    ) {
+      return item.marks_status.charAt(0).toUpperCase() + item.marks_status.slice(1);
+    }
 
     const validObtained =
       obtained !== null &&

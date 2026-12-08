@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const teacherEmail = getTeacherEmailFromSession(
+    const teacherEmail = await getActiveTeacherEmailFromSession(
       cookieStore.get(SESSION_COOKIE)?.value
     );
     const teacher = teacherEmail ? await getUser(teacherEmail) : null;

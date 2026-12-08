@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
+import {
+  buildStudentReviewTemplateParams,
+  sendEmailJsTemplate,
+} from "@/lib/emailNotifications.mjs";
 
 const REVIEW_STATUSES = new Set(["approved", "resubmission_required"]);
 const MAX_FEEDBACK_LENGTH = 2000;
@@ -10,7 +14,7 @@ const MAX_FEEDBACK_LENGTH = 2000;
 export async function PATCH(request, context) {
   try {
     const cookieStore = await cookies();
-    const email = getTeacherEmailFromSession(
+    const email = await getActiveTeacherEmailFromSession(
       cookieStore.get(SESSION_COOKIE)?.value
     );
     const teacher = email ? await getUser(email) : null;
@@ -70,19 +74,45 @@ export async function PATCH(request, context) {
     }
 
     const result = await pool.query(
-      `UPDATE public.student_action_submissions sas
-       SET status = $1,
-           review_feedback = NULLIF($2, ''),
-           reviewed_by_emp_id = $3,
-           reviewed_at = NOW(),
-           updated_at = NOW()
-       FROM public.action_assignments aa
-       WHERE sas.assignment_id = $4
-         AND aa.assignment_id = sas.assignment_id
-         AND aa.assigned_by_emp_id = $3
-         AND sas.status IN ('submitted', 'under_review', 'rejected', 'resubmission_required')
-       RETURNING sas.submission_id, sas.assignment_id, sas.status,
-                 sas.review_feedback, sas.reviewed_at`,
+      `WITH eligible AS (
+         SELECT sas.submission_id,
+                sas.status AS previous_status,
+                su.name AS student_name,
+                su.mail_id AS student_email,
+                at.title AS action_title
+         FROM public.student_action_submissions sas
+         JOIN public.action_assignments aa
+           ON aa.assignment_id = sas.assignment_id
+         JOIN public.action_templates at
+           ON at.action_id = aa.action_id
+         JOIN public.students s
+           ON s.university_roll_no = sas.student_id
+         JOIN public.users su
+           ON su.unique_id = s.user_id
+         WHERE sas.assignment_id = $4
+           AND aa.assigned_by_emp_id = $3
+           AND sas.status IN ('submitted', 'under_review', 'rejected', 'resubmission_required')
+         FOR UPDATE OF sas
+       ),
+       updated AS (
+         UPDATE public.student_action_submissions sas
+         SET status = $1,
+             review_feedback = NULLIF($2, ''),
+             reviewed_by_emp_id = $3,
+             reviewed_at = NOW(),
+             updated_at = NOW()
+         FROM eligible
+         WHERE sas.submission_id = eligible.submission_id
+         RETURNING sas.submission_id, sas.assignment_id, sas.status,
+                   sas.review_feedback, sas.reviewed_at
+       )
+       SELECT updated.*,
+              eligible.previous_status,
+              eligible.student_name,
+              eligible.student_email,
+              eligible.action_title
+       FROM updated
+       JOIN eligible USING (submission_id)`,
       [status, feedback, teacher.empId, assignmentId]
     );
 
@@ -110,7 +140,40 @@ export async function PATCH(request, context) {
       );
     }
 
-    return NextResponse.json({ submission: result.rows[0] });
+    const {
+      previous_status: previousStatus,
+      student_name: studentName,
+      student_email: studentEmail,
+      action_title: actionTitle,
+      ...submission
+    } = result.rows[0];
+    let notificationWarning;
+
+    if (previousStatus !== status) {
+      try {
+        await sendEmailJsTemplate({
+          templateId: process.env.EMAILJS_STUDENT_REVIEW_TEMPLATE_ID,
+          templateParams: {
+            to_email: studentEmail,
+            ...buildStudentReviewTemplateParams({
+              studentName,
+              actionTitle,
+              status,
+              feedback,
+              teacherName: teacher.name,
+            }),
+          },
+        });
+      } catch (error) {
+        console.error("Student review email failed:", error);
+        notificationWarning = "Review saved, but the student status email could not be sent.";
+      }
+    }
+
+    return NextResponse.json({
+      submission,
+      ...(notificationWarning ? { notificationWarning } : {}),
+    });
   } catch (error) {
     console.error("Teacher student-submission review failed:", error);
     return NextResponse.json(

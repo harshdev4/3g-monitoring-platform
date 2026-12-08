@@ -56,6 +56,20 @@ function CategoryBadge({ category }) {
 function AssessmentBadge({ student }) {
   const obtained = Number(student.obtained_mark);
   const maximum = Number(student.max_mark);
+  const marksStatus = String(student.marks_status ?? "").trim();
+
+  if (
+    marksStatus &&
+    (student.obtained_mark == null ||
+      student.obtained_mark === "" ||
+      obtained === 0)
+  ) {
+    return (
+      <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-semibold capitalize text-amber-800">
+        {marksStatus}
+      </span>
+    );
+  }
   
   const valid =
     student.obtained_mark != null &&

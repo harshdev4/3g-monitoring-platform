@@ -33,13 +33,27 @@ CREATE TABLE IF NOT EXISTS public.departments (
 CREATE TABLE IF NOT EXISTS public.users (
     unique_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     role VARCHAR(20) NOT NULL
-        CHECK (role IN ('dean', 'teacher', 'student')),
+        CHECK (role IN ('admin', 'dean', 'teacher', 'student')),
     mail_id VARCHAR(255) NOT NULL UNIQUE,
     phone_number VARCHAR(20),
     name VARCHAR(150) NOT NULL,
     prefix VARCHAR(30),
-    password TEXT NOT NULL DEFAULT '12345678'
+    password TEXT NOT NULL DEFAULT '12345678',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+ALTER TABLE public.users
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+
+ALTER TABLE public.users
+    DROP CONSTRAINT IF EXISTS users_role_check;
+
+ALTER TABLE public.users
+    ADD CONSTRAINT users_role_check
+    CHECK (role IN ('admin', 'dean', 'teacher', 'student'));
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_lower_mail_id
+    ON public.users (LOWER(mail_id));
 
 
 -- ------------------------------------------------------------
@@ -55,9 +69,27 @@ CREATE TABLE IF NOT EXISTS public.teachers (
     designation VARCHAR(100) NOT NULL
 );
 
+-- ------------------------------------------------------------
+-- 4. DEANS
+-- ------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.deans (
+    user_id BIGINT PRIMARY KEY
+        REFERENCES public.users(unique_id) ON DELETE CASCADE,
+    dept_code VARCHAR(20) NOT NULL
+        REFERENCES public.departments(dept_code) ON DELETE RESTRICT
+);
+
+INSERT INTO public.deans (user_id, dept_code)
+SELECT u.unique_id, t.dept_code
+FROM public.users u
+JOIN public.teachers t ON t.user_id = u.unique_id
+WHERE u.role = 'dean'
+ON CONFLICT (user_id) DO NOTHING;
+
 
 -- ------------------------------------------------------------
--- 4. STUDENTS
+-- 5. STUDENTS
 -- ------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.students (
@@ -116,9 +148,32 @@ CREATE TABLE IF NOT EXISTS public.assigned_courses (
     UNIQUE (course_id, emp_id, section, semester, academic_year)
 );
 
+-- ------------------------------------------------------------
+-- 8. ACADEMIC SECTIONS
+-- ------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.academic_sections (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    dept_code VARCHAR(20) NOT NULL
+        REFERENCES public.departments(dept_code) ON DELETE RESTRICT,
+    semester SMALLINT NOT NULL CHECK (semester > 0),
+    section VARCHAR(10) NOT NULL,
+    academic_year VARCHAR(20) NOT NULL,
+    UNIQUE (dept_code, semester, section, academic_year)
+);
+
+INSERT INTO public.academic_sections (dept_code, semester, section, academic_year)
+SELECT DISTINCT s.dept_code, s.semester, s.section, s.academic_year
+FROM public.students s
+UNION
+SELECT DISTINCT t.dept_code, ac.semester, ac.section, ac.academic_year
+FROM public.assigned_courses ac
+JOIN public.teachers t ON t.emp_id = ac.emp_id
+ON CONFLICT (dept_code, semester, section, academic_year) DO NOTHING;
+
 
 -- ------------------------------------------------------------
--- 8. COURSE ENROLLMENT
+-- 9. COURSE ENROLLMENT
 -- ------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.course_enrollment (
@@ -177,6 +232,8 @@ CREATE TABLE IF NOT EXISTS public.assessments (
             obtained_mark IS NULL
             OR (obtained_mark >= 0 AND obtained_mark <= max_mark)
         ),
+    marks_status VARCHAR(20)
+        CHECK (marks_status IS NULL OR marks_status IN ('absent', 'detain')),
     attendance_pct NUMERIC(5,2)
         CHECK (
             attendance_pct IS NULL
@@ -198,6 +255,10 @@ CREATE TABLE IF NOT EXISTS public.assessments (
 
 ALTER TABLE public.assessments
     ADD COLUMN IF NOT EXISTS faculty_observation TEXT;
+
+ALTER TABLE public.assessments
+    ADD COLUMN IF NOT EXISTS marks_status VARCHAR(20)
+    CHECK (marks_status IS NULL OR marks_status IN ('absent', 'detain'));
 
 
 -- ------------------------------------------------------------
@@ -434,6 +495,16 @@ CREATE TABLE IF NOT EXISTS public.student_action_submissions (
         CHECK (file_size IS NULL OR file_size >= 0)
 );
 
+CREATE TABLE IF NOT EXISTS public.teacher_submission_email_notifications (
+    submission_id BIGINT NOT NULL
+        REFERENCES public.student_action_submissions(submission_id)
+        ON DELETE CASCADE,
+    submitted_at TIMESTAMPTZ NOT NULL,
+    claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    sent_at TIMESTAMPTZ,
+    PRIMARY KEY (submission_id, submitted_at)
+);
+
 -- ------------------------------------------------------------
 -- 17. INDEXES FOR COMMON LOOKUPS
 -- ------------------------------------------------------------
@@ -452,6 +523,9 @@ CREATE INDEX IF NOT EXISTS idx_student_submissions_review
 
 CREATE INDEX IF NOT EXISTS idx_students_section_semester
     ON public.students (dept_code, semester, section, academic_year);
+
+CREATE INDEX IF NOT EXISTS idx_users_active_role
+    ON public.users (role, is_active);
 
 CREATE INDEX IF NOT EXISTS idx_teachers_dept_code
     ON public.teachers(dept_code);

@@ -9,13 +9,19 @@ const StudentStatusCard = ({
   trend,
   previousAssessment,
   attendance,
+  marksStatus,
 }) => {
   const numericMarks = Number(marks);
   const numericMaxMarks = Number(maxMarks);
   const numericAttendance = Number(attendance);
   const numericTrend = Number(trend);
 
+  const marksStatusApplies =
+    Boolean(marksStatus) &&
+    (marks === null || marks === undefined || marks === "" || numericMarks === 0);
+
   const validMarks =
+    !marksStatusApplies &&
     marks !== null &&
     marks !== undefined &&
     marks !== "" &&
@@ -63,9 +69,11 @@ const StudentStatusCard = ({
     : null;
 
   const assessmentDescription =
-    percentage !== null
-      ? `${percentage.toFixed(1)}%`
-      : "Marks unavailable";
+    marksStatusApplies
+      ? marksStatus.charAt(0).toUpperCase() + marksStatus.slice(1)
+      : percentage !== null
+        ? `${percentage.toFixed(1)}%`
+        : "Marks unavailable";
 
   return (
     <section

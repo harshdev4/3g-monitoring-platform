@@ -21,12 +21,8 @@ const MetricCards = ({ metrics = [], columns = 4 }) => {
     <div className={`grid grid-cols-2 gap-3 ${gridColumns}`}>
       {metrics.map((metric) => {
         const Icon =  iconMap[metric?.type] || Users;
-
-        return (
-          <div
-            key={metric.label}
-            className="rounded-lg border border-[#E5EAF1] bg-white p-4"
-          >
+        const cardContent = (
+          <>
             <div className="flex items-start justify-between">
               <p className="text-xs font-medium text-[#60708A]">
                 {metric.label}
@@ -46,6 +42,23 @@ const MetricCards = ({ metrics = [], columns = 4 }) => {
             <p className="mt-2 text-xs text-[#71809A]">
               {metric.description}
             </p>
+          </>
+        );
+
+        const cardClass = "w-full rounded-lg border border-[#E5EAF1] bg-white p-4";
+        return metric.onClick ? (
+          <button
+            key={metric.label}
+            type="button"
+            onClick={metric.onClick}
+            aria-label={metric.actionLabel || metric.label}
+            className={`${cardClass} text-left transition hover:border-[#9CB7E5] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]`}
+          >
+            {cardContent}
+          </button>
+        ) : (
+          <div key={metric.label} className={cardClass}>
+            {cardContent}
           </div>
         );
       })}

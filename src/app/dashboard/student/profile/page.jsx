@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getSessionFromToken, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveSessionFromToken, SESSION_COOKIE } from "@/lib/sessionGuard";
 import { getStudentProfileByEmail } from "@/lib/student";
 import { BookOpen, Building2, CalendarDays, GraduationCap, IdCard, Mail, Phone, Tag } from "lucide-react";
 
@@ -18,7 +18,7 @@ const details = [
 
 export default async function StudentProfilePage() {
   const cookieStore = await cookies();
-  const session = getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
+  const session = await getActiveSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
   const student = await getStudentProfileByEmail(session?.email);
 
   return (

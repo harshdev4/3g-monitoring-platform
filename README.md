@@ -79,3 +79,26 @@
 ├── next.config.js
 ├── package.json
 └── jsconfig.json -->
+
+## Admin panel setup
+
+1. Apply the database schema with `npm run db:setup`. This adds the admin role, account activation state, department-linked dean records, and academic-section catalog; existing sections and dean departments are backfilled where possible.
+2. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `.env`. The initial admin password must be at least 12 characters.
+3. Run `npm run admin:bootstrap` to create the first admin, then sign in through `/login`.
+
+The admin panel is available at `/dashboard/admin`. Its Excel template contains a `Users` sheet for student, teacher, and dean accounts and an `Assignments` sheet for student subject enrollments or teacher subject/section assignments. A workbook is imported atomically: a validation error prevents all rows from being saved.
+
+User deactivation preserves academic history and immediately blocks future authenticated requests. Permanent deletion is separate and may cascade into student marks, submissions, or teacher-created activities; the panel requires confirmation and protects the last active admin. Dean dashboard data is restricted to the dean's department.
+
+The admin panel's **Student promotion** tab can promote an individual student, a section, or an entire department semester. Admins select completely failed students from the roster to leave them in the current semester for that promotion. Select the destination academic year, and create matching next-semester sections with teacher course assignments first; promoted students keep their section label and receive those courses. Existing enrollments and assessment history are preserved.
+
+## Email notifications
+
+EmailJS sends one daily digest per teacher containing all unnotified student submissions (action, student name, roll number, semester, and section). The Vercel Cron Job runs daily at 11:30 UTC, which is 5:00 PM in Asia/Kolkata. Students are emailed when a teacher changes their submission status.
+
+1. Connect the Google sender account as an EmailJS service, then create a teacher-digest template and a student-review template.
+2. Set each template's recipient to `{{to_email}}`. The digest template can render `{{teacher_name}}`, `{{submission_count}}`, and `{{submissions_html}}` (or `{{submissions_text}}`). The review template can render `{{student_name}}`, `{{action_title}}`, `{{status}}`, `{{feedback}}`, and `{{teacher_name}}`.
+3. Replace the EmailJS placeholders in `.env` with the service ID, public/private keys, template IDs, and the sender account email. Set a strong `CRON_SECRET` in `.env` and in Vercel project environment variables. Keep these values server-side; do not use `NEXT_PUBLIC_` prefixes.
+4. Run `npm run db:setup` to create the digest notification tracking table. Deploy to Vercel to activate the scheduled job.
+
+The digest route only sends submissions not previously emailed; failed sends remain eligible for a later run. A local development server does not run Vercel Cron automatically.

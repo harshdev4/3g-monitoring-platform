@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudUpload, FileSpreadsheet, ArrowDown } from "lucide-react";
+import { CloudUpload, FileSpreadsheet, ArrowDown, UserPlus } from "lucide-react";
 
 export default function UploadSection({ 
   file, 
@@ -9,6 +9,8 @@ export default function UploadSection({
   processExcel,
   maxMarks, 
   downloadTemplate,
+  onAddIndividual,
+  individualDisabled,
   currentPhase,
   setCurrentPhase
 }) {
@@ -68,14 +70,25 @@ export default function UploadSection({
         </label>
 
         <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            disabled={!file}
-            onClick={processExcel}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2.5 rounded-lg text-xs transition disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Validate & preview
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              disabled={individualDisabled}
+              onClick={onAddIndividual}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <UserPlus size={14} />
+              Add individual marks
+            </button>
+            <button
+              type="button"
+              disabled={!file}
+              onClick={processExcel}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2.5 rounded-lg text-xs transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Validate & preview
+            </button>
+          </div>
         </div>
       </div>
 
@@ -85,7 +98,7 @@ export default function UploadSection({
         <div className="space-y-4">
           <div>
             <h3 className="text-xs font-semibold text-[#0f172a]">Required columns: Roll Number, Student Name, Max Marks, Marks Obtained, Attendance Percentage</h3>
-            <p className="text-[13px] font-normal text-slate-500 mt-1">Observation is optional. Marks obtained must not exceed the row&apos;s Max Marks. Use Yes / No for absence; leave marks empty when absent.</p>
+            <p className="text-[13px] font-normal text-slate-500 mt-1">For blank or zero marks, enter Detain or Absent in Marks Status. Marks status is not used for students with marks above zero. Observation is optional.</p>
           </div>
           <div>
             <h3 className="text-xs font-semibold text-[#0f172a]">Match enrolled student rolls</h3>

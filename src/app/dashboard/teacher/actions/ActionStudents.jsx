@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { toast } from "sonner";
 import {
   Check,
   ClipboardList,
@@ -298,12 +299,15 @@ export default function ActionStudents({ actionId, filters = {} }) {
     setSavingReview(true);
     setReviewError("");
     try {
-      await axios.patch(
+      const response = await axios.patch(
         `/api/teachers/assignments/${encodeURIComponent(
           reviewingStudent.assignment_id
         )}/review`,
         { status: reviewStatus, feedback }
       );
+      if (response.data.notificationWarning) {
+        toast.error(response.data.notificationWarning);
+      }
       setReviewingStudent(null);
       await loadStudents();
     } catch (err) {

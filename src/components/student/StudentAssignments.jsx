@@ -23,6 +23,7 @@ const STATUS_LABELS = {
   resubmission_required: "Resubmission required",
   draft: "Draft",
 };
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 async function fetchStudentAssignments() {
   const response = await fetch("/api/students/actions", { cache: "no-store" });
@@ -259,7 +260,7 @@ function SubmissionModal({ assignment, onClose, onSubmitted }) {
               {file ? file.name : "Choose evidence file"}
             </span>
             <span className="mt-1 text-[11px] text-slate-500">
-              PDF files only · Max 10 MB
+              PDF files only · Max 5 MB
             </span>
             <input
               id="student-evidence-file"
@@ -279,10 +280,10 @@ function SubmissionModal({ assignment, onClose, onSubmitted }) {
                   setError("Only PDF files can be submitted.");
                   return;
                 }
-                if (nextFile?.size > 10 * 1024 * 1024) {
+                if (nextFile?.size > MAX_FILE_SIZE) {
                   setFile(null);
                   event.target.value = "";
-                  setError("Files must be 10 MB or smaller.");
+                  setError("Files must be 5 MB or smaller.");
                   return;
                 }
                 setFile(nextFile);

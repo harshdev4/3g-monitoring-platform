@@ -129,6 +129,7 @@ const getDashboardStudents = async (filter) => {
         a.attendance_pct,
         a.max_mark,
         a.obtained_mark,
+        a.marks_status,
         previous_record.sgpa AS previous_sgpa,
         previous_record.student_id AS previous_record_id,
         COALESCE(previous_record.backlog, FALSE) AS backlog,
@@ -154,7 +155,7 @@ const getDashboardStudents = async (filter) => {
             AND aa.evidence_url IS NOT NULL
         ) AS evidence_submitted_count,
         CASE
-          WHEN a.obtained_mark IS NULL THEN NULL
+          WHEN a.obtained_mark IS NULL OR a.marks_status IS NOT NULL THEN NULL
           ELSE DENSE_RANK() OVER (
             ORDER BY a.obtained_mark DESC NULLS LAST
           )
@@ -192,6 +193,7 @@ const getDashboardStudents = async (filter) => {
       academic_year,
       attendance_pct,
       obtained_mark,
+      marks_status,
       max_mark,
       previous_sgpa,
       previous_record_id,
@@ -199,6 +201,7 @@ const getDashboardStudents = async (filter) => {
       assigned_actions_count,
       evidence_submitted_count,
       CASE
+        WHEN marks_status IS NOT NULL THEN 'Gradual'
         WHEN marks_rank IS NULL THEN NULL
         WHEN marks_rank <= 10 THEN 'Gallant'
         WHEN obtained_mark::numeric

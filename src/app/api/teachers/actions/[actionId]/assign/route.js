@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 const VALID_CATEGORIES = ["Gradual", "Growing", "Gallant"];
 const DUPLICATE_ASSIGNMENT_MESSAGE =
@@ -16,7 +16,7 @@ export async function POST(request, { params }) {
     try {
         const body = await request.json();
         const cookieStore = await cookies();
-        const email = getTeacherEmailFromSession(
+        const email = await getActiveTeacherEmailFromSession(
             cookieStore.get(SESSION_COOKIE)?.value
         );
         const teacher = email ? await getUser(email) : null;
@@ -300,14 +300,16 @@ export async function POST(request, { params }) {
             ce.student_id,
             ce.academic_year,
             a.obtained_mark,
-            a.max_mark
+            a.max_mark,
+            a.marks_status
           FROM public.course_enrollment ce
           JOIN public.students s
             ON s.university_roll_no = ce.student_id
           LEFT JOIN LATERAL (
             SELECT
               a.obtained_mark,
-              a.max_mark
+              a.max_mark,
+              a.marks_status
             FROM public.assessments a
             WHERE a.student_id = ce.student_id
               AND a.course_id = ce.course_id
@@ -328,7 +330,7 @@ export async function POST(request, { params }) {
           SELECT
             *,
             CASE
-              WHEN obtained_mark IS NULL THEN NULL
+              WHEN obtained_mark IS NULL OR marks_status IS NOT NULL THEN NULL
               ELSE DENSE_RANK() OVER (
                 ORDER BY obtained_mark DESC NULLS LAST
               )
@@ -340,6 +342,7 @@ export async function POST(request, { params }) {
             enrollment_id,
             student_id,
             CASE
+              WHEN marks_status IS NOT NULL THEN 'Gradual'
               WHEN marks_rank IS NULL THEN NULL
               WHEN marks_rank <= 10 THEN 'Gallant'
               WHEN obtained_mark::numeric

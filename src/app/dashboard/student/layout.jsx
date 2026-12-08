@@ -1,14 +1,15 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSessionFromToken, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveSessionFromToken, SESSION_COOKIE } from "@/lib/sessionGuard";
 import { getStudentProfileByEmail } from "@/lib/student";
 import StudentSidebar from "@/components/student/StudentSidebar";
 
 export default async function StudentDashboardLayout({ children }) {
   const cookieStore = await cookies();
-  const session = getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
+  const session = await getActiveSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
 
   if (session?.role !== "student") {
+    if (session?.role === "admin") redirect("/dashboard/admin");
     if (session?.role === "teacher") redirect("/dashboard/teacher");
     if (session?.role === "dean") redirect("/dashboard/dean");
     redirect("/login");

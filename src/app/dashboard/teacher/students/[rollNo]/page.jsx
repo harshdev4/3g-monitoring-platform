@@ -137,13 +137,18 @@ export default async function StudentDetailsPage({
       ...checkpoint,
       marks: record?.marks ?? null,
       max_mark: record?.max_mark ?? null,
+      marks_status: record?.marks_status ?? null,
     };
   });
 
-  
+  const hasMarksStatus = (item) =>
+    Boolean(item?.marks_status) &&
+    (item.marks == null || item.marks === "" || Number(item.marks) === 0);
+
 const latestAssessment = [...orderedHistory]
   .reverse()
   .find((item) => {
+    if (hasMarksStatus(item)) return true;
     if (
       item.marks == null ||
       item.max_mark == null ||
@@ -163,7 +168,10 @@ const latestAssessment = [...orderedHistory]
     );
   });
 
-const marksAvailable = Boolean(latestAssessment);
+const marksStatus = hasMarksStatus(latestAssessment)
+  ? latestAssessment.marks_status
+  : null;
+const marksAvailable = Boolean(latestAssessment && !marksStatus);
 
 const obtainedMarks = marksAvailable
   ? Number(latestAssessment.marks)
@@ -182,11 +190,14 @@ const assessmentName = latestAssessment?.label ?? "Assessment";
    const metrics = [
     {
       label: subjectName,
-      value: marksAvailable
-        ? `${obtainedMarks}/${maximumMarks}`
-        : "N/A",
-      description:
-        marksPercentage !== null
+      value: marksStatus
+        ? marksStatus.charAt(0).toUpperCase() + marksStatus.slice(1)
+        : marksAvailable
+          ? `${obtainedMarks}/${maximumMarks}`
+          : "N/A",
+      description: marksStatus
+        ? `Marks status in ${assessmentName}`
+        : marksPercentage !== null
           ? `${marksPercentage.toFixed(1)}% in ${assessmentName}`
           : "Marks unavailable for this assessment",
     },
@@ -219,6 +230,7 @@ const assessmentName = latestAssessment?.label ?? "Assessment";
       label: "Student marks (%)",
       color: "#2563EB",
       data: orderedHistory.map((item) => {
+        if (hasMarksStatus(item)) return null;
         if (
           item.marks == null ||
           item.max_mark == null ||
@@ -281,6 +293,7 @@ const assessmentName = latestAssessment?.label ?? "Assessment";
             marks={obtainedMarks}
             maxMarks={maximumMarks}
             exam={assessmentName}
+            marksStatus={marksStatus}
             attendance={attendancePercentage}
           />
         </div>

@@ -32,6 +32,7 @@ export default function ValidationTable({
     roll: 120,
     maxMarks: 100,
     marks: 120,
+    marksStatus: 120,
     attendance: 120,
     category: 140,
     validation: 180,
@@ -164,6 +165,10 @@ const handleReupload = () => {
                   Marks Obtained
                   <div onMouseDown={(e) => startResize(e, "marks")} className="absolute right-0 top-0 w-1.5 h-full cursor-col-resize hover:bg-blue-400 z-20" />
                 </th>
+                <th style={{ width: colWidths.marksStatus }} className="px-4 py-4 relative group">
+                  Marks Status
+                  <div onMouseDown={(e) => startResize(e, "marksStatus")} className="absolute right-0 top-0 w-1.5 h-full cursor-col-resize hover:bg-blue-400 z-20" />
+                </th>
                 <th style={{ width: colWidths.attendance }} className="px-4 py-4 relative group">
                   Attendance %
                   <div onMouseDown={(e) => startResize(e, "attendance")} className="absolute right-0 top-0 w-1.5 h-full cursor-col-resize hover:bg-blue-400 z-20" />
@@ -218,11 +223,31 @@ const handleReupload = () => {
                     <td className="px-4 py-4 truncate">
                       {isEditing ? (
                         <input type="number" className="border border-blue-400 rounded px-2 py-1 w-full text-[13px] font-normal outline-none bg-white" value={editForm.marks} onChange={(e) => setEditForm({ ...editForm, marks: e.target.value })} />
+                      ) : row.marksStatus && (String(row.marks ?? "").trim() === "" || Number(row.marks) === 0) ? (
+                        <span className="rounded-md bg-amber-100 px-2 py-1 font-semibold capitalize text-amber-800">{row.marksStatus}</span>
                       ) : row.validationStatus === 'corrected' ? (
                         <><span className="text-red-500 line-through mr-1.5">{row.marks}</span> → <span className="font-semibold">{row.correctedMarks}</span></>
                       ) : row.validationStatus === 'absent' ? (
                         <span className="text-slate-400">—</span>
                       ) : row.marks}
+                    </td>
+
+                    <td className="px-4 py-4 truncate">
+                      {isEditing ? (
+                        <select
+                          className="border border-blue-400 rounded px-2 py-1 w-full text-[12px] outline-none bg-white"
+                          value={editForm.marksStatus || ""}
+                          onChange={(e) => setEditForm({ ...editForm, marksStatus: e.target.value })}
+                        >
+                          <option value="">Select status</option>
+                          <option value="detain">Detain</option>
+                          <option value="absent">Absent</option>
+                        </select>
+                      ) : row.marksStatus ? (
+                        <span className="capitalize">{row.marksStatus}</span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
 
                     <td className={`px-4 py-4 truncate ${hasError && row.validationText.includes('Attendance') ? 'text-red-600 font-semibold' : ''}`}>

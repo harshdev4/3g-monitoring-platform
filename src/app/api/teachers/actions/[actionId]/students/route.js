@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
-import { getTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/auth";
+import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 export async function GET(request, context) {
   try {
@@ -11,7 +11,7 @@ export async function GET(request, context) {
     const { searchParams } = new URL(request.url);
 
     const cookieStore = await cookies();
-    const email = getTeacherEmailFromSession(
+    const email = await getActiveTeacherEmailFromSession(
       cookieStore.get(SESSION_COOKIE)?.value
     );
     const teacher = email ? await getUser(email) : null;
