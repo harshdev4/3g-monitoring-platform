@@ -18,7 +18,7 @@ const Page = () => {
 
       <div className="p-5">
         <UserWorkSpace
-          user="Teacher"
+          user="Faculty"
           pageTitle="At-Risk Students"
           description={`Early support priorities · ${filters.academicYear ? `Academic Year ${filters.academicYear}` : "Assigned academic year"}`}
           welcomeMessage="At-Risk Student Monitoring"

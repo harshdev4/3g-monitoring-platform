@@ -8,6 +8,7 @@ import {
   Download,
   FileSpreadsheet,
   GraduationCap,
+  LoaderCircle,
   LogOut,
   Plus,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatPersonName } from "@/lib/assessmentTypes.mjs";
 
 const inputClass =
   "mt-1 w-full rounded-md border border-[#D8E0EB] bg-white px-3 py-2 text-[12px] text-[#102746] outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]";
@@ -100,6 +102,8 @@ export default function AdminDashboard() {
     courses: [],
     sections: [],
     offerings: [],
+    assessmentTypes: [],
+    threeGTopRankLimit: 10,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -121,6 +125,8 @@ export default function AdminDashboard() {
     academicYear: "",
   });
   const [offeringForm, setOfferingForm] = useState({ deptCode: "", courseCode: "" });
+  const [assessmentForm, setAssessmentForm] = useState({ label: "" });
+  const [rankLimitValue, setRankLimitValue] = useState("10");
   const [promotionForm, setPromotionForm] = useState({
     deptCode: "",
     sourceSemester: "",
@@ -143,6 +149,7 @@ export default function AdminDashboard() {
       const data = await fetchAdminData();
       setUsers(data.users);
       setCatalog(data.catalog);
+      setRankLimitValue(String(data.catalog.threeGTopRankLimit));
     } catch (error) {
       toast.error(error.message || "Unable to load admin data.");
     } finally {
@@ -170,6 +177,7 @@ export default function AdminDashboard() {
         if (!active) return;
         setUsers(data.users);
         setCatalog(data.catalog);
+        setRankLimitValue(String(data.catalog.threeGTopRankLimit));
       })
       .catch((error) => {
         if (active) toast.error(error.message || "Unable to load admin data.");
@@ -224,7 +232,7 @@ export default function AdminDashboard() {
       if (roleFilter !== "all" && user.role !== roleFilter) return false;
       if (!search) return true;
       return [
-        user.name,
+        formatPersonName(user.prefix, user.name),
         user.mail_id,
         user.university_roll_no,
         user.emp_id,
@@ -303,7 +311,7 @@ export default function AdminDashboard() {
       return "All selected students are marked failed. Unmark at least one student to promote.";
     }
     if (!promotionTargetYears.length) {
-      return "No destination academic year has sections and assigned courses for every selected student section. Set up the next-semester sections and teacher course assignments first.";
+      return "No destination academic year has sections and assigned courses for every selected student section. Set up the next-semester sections and faculty course assignments first.";
     }
     if (!promotionForm.targetAcademicYear) {
       return "Choose a target academic year to enable promotion.";
@@ -436,7 +444,7 @@ export default function AdminDashboard() {
     const consequences = user.role === "student"
       ? "Their course enrollments, marks, academic records, and submissions may also be removed."
       : user.role === "teacher"
-        ? "Their course assignments and teacher-created activities may also be removed."
+        ? "Their course assignments and faculty-created activities may also be removed."
         : "Their department association will be removed.";
     const permanent = mode === "permanent";
     setConfirmation({
@@ -517,7 +525,15 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, ...form }),
       });
-      toast.success(isEditing ? "Catalog item updated." : "Catalog item added.");
+      toast.success(
+        type === "3g-threshold"
+          ? "3G category threshold saved."
+          : isEditing
+            ? "Catalog item updated."
+            : type === "assessment"
+              ? "Assessment type added."
+              : "Catalog item added."
+      );
       if (type === "department") setDepartmentForm({ code: "", name: "" });
       if (type === "course") setCourseForm({ code: "", name: "", courseType: "regular" });
       if (type === "section") setSectionForm({
@@ -527,6 +543,7 @@ export default function AdminDashboard() {
         academicYear: "",
       });
       if (type === "offering") setOfferingForm({ deptCode: "", courseCode: "" });
+      if (type === "assessment") setAssessmentForm({ label: "" });
       await loadData();
     } catch (error) {
       toast.error(error.message || "Unable to save catalog data.");
@@ -538,9 +555,10 @@ export default function AdminDashboard() {
   function deleteCatalogItem(item) {
     setConfirmation({
       title: `Delete ${item.label}?`,
-      description: "This catalog item will be removed. Items already in use by students or teachers cannot be deleted.",
+      description: "This catalog item will be removed. Items already in use by students or faculty cannot be deleted.",
       confirmLabel: "Delete item",
       onConfirm: async () => {
+        setSaving(true);
         try {
           await requestJson("/api/admin/catalog", {
             method: "DELETE",
@@ -551,6 +569,8 @@ export default function AdminDashboard() {
           await loadData();
         } catch (error) {
           toast.error(error.message || "Unable to delete catalog item.");
+        } finally {
+          setSaving(false);
         }
       },
     });
@@ -779,7 +799,7 @@ export default function AdminDashboard() {
               <div>
                 <h2 className="text-[14px] font-semibold">User accounts</h2>
                 <p className="mt-1 text-[11px] text-[#71809A]">
-                  {users.length.toLocaleString()} student, teacher, and dean accounts
+                  {users.length.toLocaleString()} student, faculty, and dean accounts
                 </p>
               </div>
               <button type="button" onClick={openCreateUser} className={buttonClass}>
@@ -797,7 +817,7 @@ export default function AdminDashboard() {
               <Select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} aria-label="Filter by role">
                 <option value="all">All roles</option>
                 <option value="student">Students</option>
-                <option value="teacher">Teachers</option>
+                <option value="teacher">Faculty</option>
                 <option value="dean">Deans</option>
               </Select>
             </div>
@@ -822,7 +842,7 @@ export default function AdminDashboard() {
                     {visibleUsers.map((user) => (
                       <tr key={user.unique_id} className="text-[11px]">
                         <td className="px-3 py-3">
-                          <p className="font-semibold text-[#102746]">{user.name}</p>
+                          <p className="font-semibold text-[#102746]">{formatPersonName(user.prefix, user.name)}</p>
                           <p className="mt-0.5 text-[#71809A]">{user.mail_id}</p>
                         </td>
                         <td className="px-3 py-3">
@@ -909,7 +929,7 @@ export default function AdminDashboard() {
               <BookOpen size={16} className="text-[#2563EB]" />
               <div>
                 <h2 className="text-[14px] font-semibold">Subjects / courses</h2>
-                <p className="text-[10px] text-[#71809A]">Only offered subjects can be assigned to students and teachers.</p>
+                <p className="text-[10px] text-[#71809A]">Only offered subjects can be assigned to students and faculty.</p>
               </div>
             </div>
             <form onSubmit={(event) => submitCatalog(event, "course", courseForm, Boolean(courseForm.editing))} className="grid gap-2 sm:grid-cols-[120px_1fr_110px_auto]">
@@ -1003,6 +1023,87 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className="space-y-3 rounded-lg border border-[#E1E8F0] bg-white p-4">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet size={16} className="text-[#2563EB]" />
+              <div>
+                <h2 className="text-[14px] font-semibold">Assessment types</h2>
+                <p className="text-[10px] text-[#71809A]">Assessment filters use this database list. Types with saved marks or actions cannot be deleted.</p>
+              </div>
+            </div>
+            <form
+              onSubmit={(event) => submitCatalog(event, "assessment", assessmentForm)}
+              className="grid gap-2 sm:grid-cols-[1fr_auto]"
+            >
+              <Input
+                value={assessmentForm.label}
+                onChange={(event) => setAssessmentForm({ label: event.target.value })}
+                placeholder="Assessment name, e.g. Quiz 1"
+                required
+                maxLength="100"
+                aria-label="Assessment name"
+              />
+              <button className={buttonClass} disabled={saving}>
+                {saving ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
+                Add assessment
+              </button>
+            </form>
+            <div className="max-h-64 divide-y divide-[#E9EEF4] overflow-y-auto">
+              {catalog.assessmentTypes.map((assessment) => (
+                <div key={assessment.type} className="flex items-center justify-between gap-2 py-2 text-[11px]">
+                  <span>{assessment.label}</span>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => deleteCatalogItem({
+                      type: "assessment",
+                      assessmentType: assessment.type,
+                      label: assessment.label,
+                    })}
+                    className="inline-flex items-center gap-1 font-semibold text-red-600 disabled:opacity-50"
+                  >
+                    {saving ? <LoaderCircle size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                    Delete
+                  </button>
+                </div>
+              ))}
+              {catalog.assessmentTypes.length === 0 && (
+                <p className="py-2 text-[11px] text-[#71809A]">No assessment types have been configured.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-lg border border-[#E1E8F0] bg-white p-4">
+            <div className="flex items-center gap-2">
+              <Shield size={16} className="text-[#2563EB]" />
+              <div>
+                <h2 className="text-[14px] font-semibold">3G category criteria</h2>
+                <p className="text-[10px] text-[#71809A]">Gallant is based on the top X dense-rank positions; equal marks share a rank.</p>
+              </div>
+            </div>
+            <form
+              onSubmit={(event) => submitCatalog(event, "3g-threshold", { value: rankLimitValue })}
+              className="grid gap-2 sm:grid-cols-[1fr_auto]"
+            >
+              <Field label="Top rank threshold">
+                <Input
+                  type="number"
+                  min="1"
+                  max="5000"
+                  step="1"
+                  value={rankLimitValue}
+                  onChange={(event) => setRankLimitValue(event.target.value)}
+                  required
+                  aria-label="Top rank threshold"
+                />
+              </Field>
+              <button className={`${buttonClass} self-end`} disabled={saving}>
+                {saving && <LoaderCircle size={13} className="animate-spin" />}
+                Save criteria
+              </button>
+            </form>
           </section>
         </div>
       ) : (
@@ -1222,7 +1323,7 @@ export default function AdminDashboard() {
                       <p key={section}>
                         Section {section}: {plan?.course_codes?.length
                           ? plan.course_codes.join(", ")
-                          : "No teacher-assigned courses; promotion is unavailable"}
+                          : "No faculty-assigned courses; promotion is unavailable"}
                       </p>
                     );
                   })}
@@ -1278,7 +1379,7 @@ export default function AdminDashboard() {
                 <Field label="Role">
                   <Select value={userForm.role} onChange={(event) => setUserForm((current) => ({ ...emptyUser(), role: event.target.value, deptCode: current.deptCode }))} disabled={Boolean(editingUserId)} required>
                     <option value="student">Student</option>
-                    <option value="teacher">Teacher</option>
+                    <option value="teacher">Faculty</option>
                     <option value="dean">Dean</option>
                   </Select>
                 </Field>
@@ -1389,7 +1490,7 @@ export default function AdminDashboard() {
                                 type="button"
                                 aria-label="Remove assignment"
                                 onClick={() => setConfirmation({
-                                  title: "Remove this teacher assignment?",
+                                  title: "Remove this faculty assignment?",
                                   description: "The assignment will be removed from this form. Save the user changes to apply it.",
                                   confirmLabel: "Remove assignment",
                                   onConfirm: () => changeUserField(
@@ -1404,7 +1505,7 @@ export default function AdminDashboard() {
                             </div>
                           );
                         })}
-                        {!userForm.assignments.length && <p className="text-[10px] text-[#8491A4]">No subject assignments. Add at least one to give this teacher course access.</p>}
+                        {!userForm.assignments.length && <p className="text-[10px] text-[#8491A4]">No subject assignments. Add at least one to give this faculty member course access.</p>}
                       </div>
                     </div>
                   </>

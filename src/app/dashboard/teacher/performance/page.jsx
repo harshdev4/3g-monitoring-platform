@@ -9,6 +9,7 @@ import CheckpointComparison from "./CheckpointComparison";
 import useTeacherStore from "@/store/useTeacherStore";
 import exportStudents from "@/utils/exportStudents";
 import useTeacherStudents from "@/hooks/useTeacherStudents";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 export default function TeacherPerformancePage() {
   const filters = useTeacherStore((state) => state.filters);
@@ -24,15 +25,9 @@ export default function TeacherPerformancePage() {
   )?.academicYear;
 
   const handleExport = () => {
-    const labels = {
-      "pre-mse": "Pre-MSE",
-      "mse-1": "MSE-1",
-      "mse-2": "MSE-2",
-      ese: "ESE",
-    };
     return exportStudents(
       students,
-      labels[filters.assessment] ?? filters.assessment,
+      formatAssessmentLabel(filters.assessment),
       filters.courseName
     );
   };
@@ -47,7 +42,7 @@ export default function TeacherPerformancePage() {
       <Header />
       <main className="p-5">
         <UserWorkSpace
-          user="Teacher"
+          user="Faculty"
           pageTitle="Performance"
           description={cohortDescription || "Assessment analytics for your assigned classes"}
           showAction

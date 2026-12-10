@@ -52,7 +52,7 @@ const ProfilePage = () => {
             <Header />
             <div className="p-5">
                 <UserWorkSpace
-                    user={`${teacher.role == 'teacher' && 'Teacher' || teacher.role == 'student' && 'Student' || teacher.role == 'dean' || 'Dean'}`}
+                    user={`${teacher.role == 'teacher' && 'Faculty' || teacher.role == 'student' && 'Student' || teacher.role == 'dean' || 'Dean'}`}
                     name={teacher.name}
                     designation={teacher.designation}
                     pageTitle="Profile"
@@ -61,7 +61,7 @@ const ProfilePage = () => {
                 />
 
                 <div className='bg-white my-3 p-3 rounded-md'>
-                    <h2 className='text-[17px] font-semibold text-navy mb-2'>Teacher profile</h2>
+                    <h2 className='text-[17px] font-semibold text-navy mb-2'>Faculty profile</h2>
                     <div className='flex justify-between'>
                         <div className='flex flex-col lg:flex-row gap-3.5'>
                             <div className="self-start rounded-full bg-navy w-14  md:w-17 aspect-square text-white font-inter font-semibold grid place-content-center">

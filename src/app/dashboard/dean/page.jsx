@@ -28,14 +28,17 @@ export default async function DeanDashboardPage() {
   if (session?.role !== "dean") redirect("/login");
 
   const { rows } = await pool.query(
-    `SELECT name
+    `SELECT name, prefix
      FROM public.users
      WHERE LOWER(mail_id) = LOWER($1)
        AND role = 'dean'
      LIMIT 1`,
     [session.email]
   );
-  const dean = rows[0];
+  const dean = rows[0] && {
+    ...rows[0],
+    displayName: [rows[0].prefix, rows[0].name].filter(Boolean).join(" "),
+  };
   if (!dean) redirect("/login");
 
   return (
@@ -45,7 +48,7 @@ export default async function DeanDashboardPage() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-blue-700">3G · Dean workspace</p>
           <p className="mt-0.5 hidden text-[11px] text-slate-500 sm:block">Student Success &amp; Talent Tracking</p>
         </div>
-        <DeanProfileMenu name={dean.name} initials={initials(dean.name)} />
+        <DeanProfileMenu name={dean.displayName} initials={initials(dean.displayName)} />
       </header>
 
       <div id="overview" className="mx-auto max-w-[1680px] px-4 py-6 sm:px-8 sm:py-8 xl:px-10">
@@ -63,7 +66,7 @@ export default async function DeanDashboardPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700"><UserRound size={18} aria-hidden="true" /></span>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Signed in as</p>
-              <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">{dean.name}</p>
+              <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">{dean.displayName}</p>
             </div>
             <ArrowUpRight size={15} className="text-slate-400" aria-hidden="true" />
           </div>

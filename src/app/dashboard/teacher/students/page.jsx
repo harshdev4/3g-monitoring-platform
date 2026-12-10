@@ -8,6 +8,7 @@ import { useCallback } from "react";
 import useFilterStudentsStore from "@/store/useFilterStudentsStore";
 import exportStudents from "@/utils/exportStudents";
 import useTeacherStore from "@/store/useTeacherStore";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const Page = () => {
   const students = useFilterStudentsStore(
@@ -15,19 +16,9 @@ const Page = () => {
   );
 
   const handleExportStudents = () => {
-    const assessmentLabels = {
-      "pre-mse": "Pre-MSE",
-      "mse-1": "MSE-1",
-      "mse-2": "MSE-2",
-      ese: "ESE",
-    };
-
-    const assessmentType =
-      assessmentLabels[filters.assessment] || filters.assessment;
-
     exportStudents(
       students,
-      assessmentType,
+      formatAssessmentLabel(filters.assessment),
       filters.courseName
     );
   };
@@ -48,7 +39,7 @@ const Page = () => {
 
       <div className="p-5">
         <UserWorkSpace
-          user="Teacher"
+          user="Faculty"
           pageTitle="Students"
          description={description}
           showAction

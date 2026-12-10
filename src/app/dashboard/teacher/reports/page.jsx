@@ -10,12 +10,8 @@ import {
 
 import Header from "@/components/dashboard/Header";
 import useTeacherStore from "@/store/useTeacherStore";
-
-const ASSESSMENTS = [
-  { value: "pre-mse", label: "Pre-MSE" },
-  { value: "mse-1", label: "MSE-1" },
-  { value: "mse-2", label: "MSE-2" },
-];
+import useAssessmentConfig from "@/hooks/useAssessmentConfig";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const REPORT_TYPES = [
   { value: "master", label: "Master student list" },
@@ -23,10 +19,6 @@ const REPORT_TYPES = [
   { value: "Growing", label: "Growing students" },
   { value: "Gallant", label: "Gallant students" },
 ];
-
-const ASSESSMENT_LABELS = Object.fromEntries(
-  ASSESSMENTS.map(({ value, label }) => [value, label])
-);
 
 const getColumnLetter = (column) => {
   let letter = "";
@@ -39,7 +31,7 @@ const getColumnLetter = (column) => {
   return letter;
 };
 
-function createReportLayout() {
+function createReportLayout(assessment) {
   const columns = [
     { key: "serial", label: "S. No.", width: 8 },
     { key: "university_roll_no", label: "Univ. Roll. No.", width: 20 },
@@ -77,6 +69,17 @@ function createReportLayout() {
       ],
     },
   ];
+  if (!["pre-mse", "mse-1", "mse-2"].includes(assessment)) {
+    groups.push({
+      label: formatAssessmentLabel(assessment),
+      start: 12,
+      fields: [
+        { key: "selected_attendance_pct", label: "Attendance (%)", width: 16 },
+        { key: "selected_mark", maxKey: "selected_max_mark", statusKey: "selected_marks_status", label: "Marks", width: 18, kind: "marks" },
+        { key: "selected_observation", label: "Observations", width: 34 },
+      ],
+    });
+  }
   columns.push(
     ...groups.flatMap(({ fields }) => fields),
     { key: "category_movement", label: "Category Movement", width: 30 },
@@ -126,7 +129,7 @@ async function downloadReport({
 
   const workbook = createWorkbook();
   const worksheet = addWorksheet(workbook, "Student Report");
-  const layout = createReportLayout();
+  const layout = createReportLayout(filters.assessment);
   const { columns } = layout;
   const lastColumnLetter = getColumnLetter(columns.length);
   const cellBorder = makeBorder({
@@ -190,7 +193,7 @@ async function downloadReport({
     worksheet,
     3,
     1,
-    `${filters.program.toUpperCase()} ${learnerType.toUpperCase()} MONITORING REPORT - ${ASSESSMENT_LABELS[filters.assessment].toUpperCase()}`,
+    `${filters.program.toUpperCase()} ${learnerType.toUpperCase()} MONITORING REPORT - ${formatAssessmentLabel(filters.assessment).toUpperCase()}`,
     titleStyle
   );
   mergeCells(worksheet, `A3:${lastColumnLetter}3`);
@@ -270,13 +273,13 @@ async function downloadReport({
     worksheet,
     actionsStart,
     1,
-    `Actions Taken ${ASSESSMENT_LABELS[filters.assessment]}:`,
+    `Actions Taken ${formatAssessmentLabel(filters.assessment)}:`,
     actionHeadingStyle
   );
   mergeCells(worksheet, `A${actionsStart}:${lastColumnLetter}${actionsStart}`);
   const actionItems = actions.length
     ? actions.map((action) => `☒ ${action}`)
-    : ["No teacher actions have been submitted for this assessment and report filter."];
+    : ["No faculty actions have been submitted for this assessment and report filter."];
   actionItems.forEach((action, index) => {
     const row = actionsStart + index + 1;
     setCell(worksheet, row, 1, action, actionTextStyle);
@@ -328,6 +331,7 @@ export default function TeacherReportsPage() {
   const assignedCourses = useTeacherStore((state) => state.assignedCourses);
   const teacherName = useTeacherStore((state) => state.name);
   const teacherEmpId = useTeacherStore((state) => state.empId);
+  const assessmentConfig = useAssessmentConfig();
 
   const [program, setProgram] = useState("");
   const [semester, setSemester] = useState("");
@@ -416,7 +420,7 @@ export default function TeacherReportsPage() {
         throw new Error("No students were found for this report and filter combination.");
       }
 
-      const title = `${REPORT_TYPES.find((type) => type.value === reportType)?.label} - ${ASSESSMENT_LABELS[assessment]}`;
+      const title = `${REPORT_TYPES.find((type) => type.value === reportType)?.label} - ${formatAssessmentLabel(assessment)}`;
       await downloadReport({
         report: result.rows,
         actions: result.actions,
@@ -469,7 +473,7 @@ export default function TeacherReportsPage() {
         <div className="mx-auto max-w-6xl space-y-5">
           <header>
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Teacher workspace
+              Faculty workspace
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">
               Student Reports
@@ -559,14 +563,30 @@ export default function TeacherReportsPage() {
                 </select>
               </div>
               <div>
-                <label className={labelClass} htmlFor="report-assessment">Assessment</label>
+                <label className={labelClass} htmlFor="report-assessment">
+                  <span className="inline-flex items-center gap-1">
+                    Assessment
+                    {assessmentConfig.loading && <LoaderCircle size={12} className="animate-spin" aria-label="Loading assessment types" />}
+                  </span>
+                </label>
                 <select id="report-assessment" className={selectClass} value={assessment}
-                  onChange={(event) => setAssessment(event.target.value)} required disabled={!academicYear}>
-                  <option value="">Select assessment</option>
-                  {ASSESSMENTS
-                    .filter((item) => !(item.value === "pre-mse" && semester === "1"))
-                    .map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  onChange={(event) => setAssessment(event.target.value)} required disabled={!academicYear || assessmentConfig.loading || Boolean(assessmentConfig.error)}>
+                  <option value="">
+                    {assessmentConfig.loading ? "Loading assessments..." : "Select assessment"}
+                  </option>
+                  {assessmentConfig.assessmentTypes
+                    .filter((item) => !(item.type === "pre-mse" && semester === "1"))
+                    .map((item) => (
+                      <option key={item.type} value={item.type}>
+                        {formatAssessmentLabel(item.label || item.type)}
+                      </option>
+                    ))}
                 </select>
+                {assessmentConfig.error && (
+                  <p role="alert" className="mt-1 text-[10px] text-red-600">
+                    {assessmentConfig.error}
+                  </p>
+                )}
               </div>
               <div className="sm:col-span-2 lg:col-span-3">
                 <label className={labelClass} htmlFor="report-type">Report type</label>
@@ -591,8 +611,8 @@ export default function TeacherReportsPage() {
 
             <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                Generated by {teacherName || "signed-in teacher"}{teacherEmpId ? ` (${teacherEmpId})` : ""}.
-                The workbook records the verified teacher identity.
+                Generated by {teacherName || "signed-in faculty member"}{teacherEmpId ? ` (${teacherEmpId})` : ""}.
+                The workbook records the verified faculty member&apos;s identity.
               </p>
               <button
                 type="submit"

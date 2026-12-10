@@ -123,8 +123,8 @@ export default async function StudentDetailsPage({
 
   const assessmentConfig = [
 
-    { label: "MSE 1", type: "mse-1" },
-    { label: "MSE 2", type: "mse-2" },
+    { label: "MSE-1", type: "mse-1" },
+    { label: "MSE-2", type: "mse-2" },
     { label: "ESE", type: "ese" },
   ];
 
@@ -262,7 +262,7 @@ const assessmentName = latestAssessment?.label ?? "Assessment";
 
       <main className="p-5">
         <UserWorkSpace
-          user="Teacher"
+          user="Faculty"
           pageTitle={student.name}
           description={`Roll ${student.university_roll_no} · MCA-${student.section} · Semester ${student.semester} · Academic Year ${student.academic_year ?? "—"}`}
           showWelcome={false}

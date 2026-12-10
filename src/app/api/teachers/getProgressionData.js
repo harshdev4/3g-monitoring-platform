@@ -105,7 +105,11 @@ const getProgressionData = async (filter) => {
         CASE
           WHEN type = 'pre-mse' AND backlog THEN 'Gradual'
           WHEN marks_rank IS NULL THEN NULL
-          WHEN marks_rank <= 10 THEN 'Gallant'
+          WHEN marks_rank <= (
+            SELECT setting_value
+            FROM public.app_settings
+            WHERE setting_key = 'three_g_top_rank_limit'
+          ) THEN 'Gallant'
           WHEN score / NULLIF(max_mark, 0) < 0.40 THEN 'Gradual'
           ELSE 'Growing'
         END AS three_g_category
@@ -226,7 +230,11 @@ export const getStudentProgressionHistory = async (filter) => {
             OR max_mark IS NULL
             OR max_mark <= 0
             THEN NULL
-          WHEN marks_rank <= 10 THEN 'Gallant'
+          WHEN marks_rank <= (
+            SELECT setting_value
+            FROM public.app_settings
+            WHERE setting_key = 'three_g_top_rank_limit'
+          ) THEN 'Gallant'
           WHEN obtained_mark::numeric / NULLIF(max_mark, 0) < 0.40
             THEN 'Gradual'
           ELSE 'Growing'
@@ -239,8 +247,8 @@ export const getStudentProgressionHistory = async (filter) => {
   SELECT *
   FROM (
     VALUES
-      ('mse-1', 'MSE 1', 1),
-      ('mse-2', 'MSE 2', 2),
+      ('mse-1', 'MSE-1', 1),
+      ('mse-2', 'MSE-2', 2),
       ('ese', 'ESE', 3)
   ) AS cp(type, checkpoint, sort_order)
   WHERE $4 <> 1 OR type <> 'pre-mse'

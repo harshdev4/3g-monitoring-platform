@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import useTeacherStore from "@/store/useTeacherStore";
 
 const CHECKPOINTS = {
-  first: ["MSE 1", "MSE 2"],
-  other: ["Baseline", "MSE 1", "MSE 2"],
+  first: ["MSE-1", "MSE-2"],
+  other: ["Baseline", "MSE-1", "MSE-2"],
 };
 
 const normalizeCheckpoint = (type) => {
@@ -18,8 +18,8 @@ const normalizeCheckpoint = (type) => {
 
   if (value === "baseline") return "Baseline";
   if (value === "pre mse") return "Baseline";
-  if (["mse 1", "mse i"].includes(value)) return "MSE 1";
-  if (["mse 2", "mse ii"].includes(value)) return "MSE 2";
+  if (["mse 1", "mse i"].includes(value)) return "MSE-1";
+  if (["mse 2", "mse ii"].includes(value)) return "MSE-2";
 
   return null;
 };

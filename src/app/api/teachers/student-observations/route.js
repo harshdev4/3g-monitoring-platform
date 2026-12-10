@@ -5,7 +5,6 @@ import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
 import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
-const ASSESSMENTS = new Set(["pre-mse", "mse-1", "mse-2", "ese"]);
 const MAX_OBSERVATION_LENGTH = 2000;
 
 async function getTeacher() {
@@ -63,7 +62,7 @@ export async function GET(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to view observations." },
+        { error: "You must be signed in as faculty to view observations." },
         { status: 401 }
       );
     }
@@ -140,7 +139,7 @@ export async function POST(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to save observations." },
+        { error: "You must be signed in as faculty to save observations." },
         { status: 401 }
       );
     }
@@ -161,13 +160,20 @@ export async function POST(request) {
     const assessment = String(body.assessment ?? "").trim().toLowerCase();
     const observation = String(body.observation ?? "").trim();
 
-    if (
-      !isValidContext(context) ||
-      !ASSESSMENTS.has(assessment) ||
-      observation.length > MAX_OBSERVATION_LENGTH
-    ) {
+    if (!isValidContext(context) || !assessment || observation.length > MAX_OBSERVATION_LENGTH) {
       return NextResponse.json(
         { error: "Provide a valid student, course, assessment, semester, academic year, and observation." },
+        { status: 400 }
+      );
+    }
+
+    const assessmentType = await pool.query(
+      `SELECT 1 FROM public.assessment_types WHERE type = $1`,
+      [assessment]
+    );
+    if (assessmentType.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Select an assessment type that is currently available." },
         { status: 400 }
       );
     }

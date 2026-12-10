@@ -15,7 +15,7 @@ export async function GET(request) {
 
     if (!empId) {
       return NextResponse.json(
-        { message: "Teacher employee ID is required." },
+        { message: "Faculty employee ID is required." },
         { status: 400 }
       );
     }
@@ -75,7 +75,7 @@ export async function GET(request) {
     console.error("Fetch teacher submissions error:", error);
 
     return NextResponse.json(
-      { message: "Failed to load teacher submissions." },
+      { message: "Failed to load faculty submissions." },
       { status: 500 }
     );
   }

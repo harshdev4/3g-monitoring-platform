@@ -42,7 +42,11 @@ export async function GET(request) {
               sas.submitted_at,
               aa.assigned_by_emp_id AS teacher_emp_id,
               tu.mail_id AS teacher_email,
-              tu.name AS teacher_name,
+              CONCAT_WS(
+                ' ',
+                NULLIF(BTRIM(tu.prefix), ''),
+                NULLIF(BTRIM(tu.name), '')
+              ) AS teacher_name,
               at.title AS action_title,
               su.name AS student_name,
               s.university_roll_no,
@@ -168,7 +172,7 @@ export async function GET(request) {
   } catch (error) {
     console.error("Teacher submission digest failed:", error);
     return NextResponse.json(
-      { error: "Unable to process the teacher submission digest." },
+      { error: "Unable to process the faculty submission digest." },
       { status: 500 }
     );
   }

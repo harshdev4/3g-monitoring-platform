@@ -1,3 +1,5 @@
+import { formatAssessmentLabel } from "./assessmentTypes.mjs";
+
 export const CATEGORY_ORDER = ["Gallant", "Gradual", "Growing"];
 
 const CATEGORY_RANK = {
@@ -53,7 +55,9 @@ function average(values) {
 }
 
 function transitionLabel(from, to) {
-  return `${STAGE_DETAILS[from].label} to ${STAGE_DETAILS[to].label}`;
+  return `${STAGE_DETAILS[from]?.label ?? formatAssessmentLabel(from)} to ${
+    STAGE_DETAILS[to]?.label ?? formatAssessmentLabel(to)
+  }`;
 }
 
 function recordKey(record) {
@@ -85,7 +89,13 @@ export function buildAssessmentAnalytics(records = [], semester = 1, selectedAss
     "mse-2",
     "ese",
   ];
-  const stages = stageKeys.map((key) => ({ key, label: STAGE_DETAILS[key].label }));
+  if (selectedAssessment && !stageKeys.includes(selectedAssessment)) {
+    stageKeys.push(selectedAssessment);
+  }
+  const stages = stageKeys.map((key) => ({
+    key,
+    label: STAGE_DETAILS[key]?.label ?? formatAssessmentLabel(key),
+  }));
   const categoryDistribution = {
     labels: CATEGORY_ORDER,
     datasets: stages.map((stage) => ({
@@ -96,7 +106,7 @@ export function buildAssessmentAnalytics(records = [], semester = 1, selectedAss
           0
         )
       ),
-      backgroundColor: STAGE_COLORS[stage.key],
+      backgroundColor: STAGE_COLORS[stage.key] ?? "#8064A2",
       borderRadius: 2,
       maxBarThickness: 26,
     })),
@@ -154,7 +164,7 @@ export function buildAssessmentAnalytics(records = [], semester = 1, selectedAss
           .map((record) => numberValue(stageValue(record, stage.key)?.attendance))
           .filter((value) => value !== null)
       )),
-      backgroundColor: ["#4472C4", "#1F4E78", "#7030A0"][index],
+      backgroundColor: ["#4472C4", "#1F4E78", "#7030A0"][index] ?? "#8064A2",
       borderRadius: 2,
       maxBarThickness: 32,
     })),

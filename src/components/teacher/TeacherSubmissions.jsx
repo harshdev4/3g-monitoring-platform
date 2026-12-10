@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import useTeacherStore from "@/store/useTeacherStore";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const formatDate = (date) => {
   if (!date) return "—";
@@ -52,7 +53,7 @@ export default function TeacherSubmissions({ filters }) {
   const loadSubmissions = useCallback(async () => {
     if (!empId) {
       setSubmissions([]);
-      setError("Teacher information is unavailable. Please sign in again.");
+      setError("Faculty information is unavailable. Please sign in again.");
       return;
     }
 
@@ -111,7 +112,7 @@ export default function TeacherSubmissions({ filters }) {
               My Submissions
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Teacher submissions for your selected filters.
+              Faculty submissions for your selected filters.
             </p>
           </div>
         </div>
@@ -153,7 +154,7 @@ export default function TeacherSubmissions({ filters }) {
               No submissions found
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              No teacher submissions match your current filters.
+              No faculty submissions match your current filters.
             </p>
           </div>
         ) : (
@@ -181,7 +182,7 @@ export default function TeacherSubmissions({ filters }) {
 
                     {submission.assessment_type && (
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
-                        {submission.assessment_type}
+                        {formatAssessmentLabel(submission.assessment_type)}
                       </span>
                     )}
 

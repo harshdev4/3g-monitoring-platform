@@ -54,7 +54,7 @@ export async function POST(req) {
     const teacher = await getAuthenticatedTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to upload marks." },
+        { error: "You must be signed in as faculty to upload marks." },
         { status: 401 }
       );
     }
@@ -129,6 +129,19 @@ export async function POST(req) {
     };
 
     const type = filters.assessment;
+    const assessmentTypeResult = await pool.query(
+      `SELECT 1
+       FROM public.assessment_types
+       WHERE type = $1`,
+      [type]
+    );
+    if (assessmentTypeResult.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Select an assessment type that is currently available." },
+        { status: 400 }
+      );
+    }
+
     const semester = Number(filters.semester);
     const academicYear = filters.academicYear;
     const courseId = filters.courseCode;
@@ -288,7 +301,7 @@ export async function POST(req) {
       date: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       time: d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
       uploadedAt,
-      uploader: [teacher.prefix, teacher.name].filter(Boolean).join(" "),
+      uploader: teacher.name,
       class: filters.className,
       subject: courseId,
       assessment: type,
@@ -329,7 +342,7 @@ export async function GET() {
     const teacher = await getAuthenticatedTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to view upload history." },
+        { error: "You must be signed in as faculty to view upload history." },
         { status: 401 }
       );
     }

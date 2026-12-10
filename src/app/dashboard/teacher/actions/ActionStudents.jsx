@@ -15,6 +15,7 @@ import {
   X,
   Users,
 } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const getApiError = (error) =>
   error.response?.data?.error ||
@@ -404,7 +405,7 @@ export default function ActionStudents({ actionId, filters = {} }) {
         worksheet,
         1,
         1,
-        `${action.title} — ${action.target_category} | ${action.assessment_type} Student Report`,
+        `${action.title} — ${action.target_category} | ${formatAssessmentLabel(action.assessment_type)} Student Report`,
         titleStyle
       );
       mergeCells(worksheet, "A1:L1");
@@ -419,7 +420,7 @@ export default function ActionStudents({ actionId, filters = {} }) {
             String(student.student_id ?? "").trim(),
             student.student_name || "Unknown student",
             action.target_category || "",
-            action.assessment_type || "",
+            formatAssessmentLabel(action.assessment_type),
             Number(student.semester) || student.semester || "",
             student.course_id || "",
             student.course_name || "",
@@ -514,7 +515,7 @@ export default function ActionStudents({ actionId, filters = {} }) {
                 {action.target_category}
               </span>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                {action.assessment_type}
+                {formatAssessmentLabel(action.assessment_type)}
               </span>
             </div>
           </div>

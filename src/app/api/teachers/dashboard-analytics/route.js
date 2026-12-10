@@ -19,7 +19,7 @@ export async function POST(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to view assessment analytics." },
+        { error: "You must be signed in as faculty to view assessment analytics." },
         { status: 401 }
       );
     }
@@ -174,7 +174,11 @@ export async function POST(request) {
                 OR max_mark IS NULL
                 OR max_mark <= 0
                 THEN NULL
-              WHEN marks_rank <= 10 THEN 'Gallant'
+              WHEN marks_rank <= (
+                SELECT setting_value
+                FROM public.app_settings
+                WHERE setting_key = 'three_g_top_rank_limit'
+              ) THEN 'Gallant'
               WHEN score::NUMERIC / NULLIF(max_mark, 0) < 0.40
                 THEN 'Gradual'
               ELSE 'Growing'

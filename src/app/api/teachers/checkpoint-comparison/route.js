@@ -19,7 +19,7 @@ export async function POST(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to view performance data." },
+        { error: "You must be signed in as faculty to view performance data." },
         { status: 401 }
       );
     }

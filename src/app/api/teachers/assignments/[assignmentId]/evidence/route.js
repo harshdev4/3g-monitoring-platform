@@ -54,7 +54,7 @@ export async function GET(_request, context) {
 
     if (teacher?.role !== "teacher" || !teacher.empId) {
       return NextResponse.json(
-        { error: "Teacher sign-in is required." },
+        { error: "Faculty sign-in is required." },
         { status: 401 }
       );
     }

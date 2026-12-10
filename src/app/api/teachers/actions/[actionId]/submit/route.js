@@ -105,7 +105,7 @@ export async function POST(request, context) {
       return NextResponse.json(
         {
           success: false,
-          message: "Valid action ID and teacher ID are required.",
+          message: "Valid action ID and faculty ID are required.",
         },
         { status: 400 }
       );
@@ -231,7 +231,7 @@ export async function POST(request, context) {
       return NextResponse.json(
         {
           success: false,
-          message: "Teacher account not found.",
+          message: "Faculty account not found.",
         },
         { status: 404 }
       );
@@ -383,7 +383,7 @@ export async function POST(request, context) {
     return NextResponse.json(
       {
         success: true,
-        message: "Teacher submission uploaded successfully.",
+        message: "Faculty submission uploaded successfully.",
         submission: {
           ...savedSubmission,
           action_id: action.action_id,
@@ -419,7 +419,7 @@ export async function POST(request, context) {
     return NextResponse.json(
       {
         success: false,
-        message: "Failed to upload the teacher submission.",
+        message: "Failed to upload the faculty submission.",
         ...(process.env.NODE_ENV === "development"
           ? { error: error.message }
           : {}),

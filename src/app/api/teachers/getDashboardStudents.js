@@ -96,7 +96,11 @@ const getDashboardStudents = async (filter) => {
       CASE
         WHEN backlog THEN 'Gradual'
         WHEN marks_rank IS NULL THEN NULL
-        WHEN marks_rank <= 10 THEN 'Gallant'
+        WHEN marks_rank <= (
+          SELECT setting_value
+          FROM public.app_settings
+          WHERE setting_key = 'three_g_top_rank_limit'
+        ) THEN 'Gallant'
         WHEN sgpa::numeric / 10 < 0.40 THEN 'Gradual'
         ELSE 'Growing'
       END AS three_g_category
@@ -203,7 +207,11 @@ const getDashboardStudents = async (filter) => {
       CASE
         WHEN marks_status IS NOT NULL THEN 'Gradual'
         WHEN marks_rank IS NULL THEN NULL
-        WHEN marks_rank <= 10 THEN 'Gallant'
+        WHEN marks_rank <= (
+          SELECT setting_value
+          FROM public.app_settings
+          WHERE setting_key = 'three_g_top_rank_limit'
+        ) THEN 'Gallant'
         WHEN obtained_mark::numeric
              / NULLIF(max_mark, 0) < 0.40
           THEN 'Gradual'

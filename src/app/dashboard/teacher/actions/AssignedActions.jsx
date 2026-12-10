@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import useTeacherStore from "@/store/useTeacherStore";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const getApiError = (error) =>
   error.response?.data?.message ||
@@ -46,7 +47,7 @@ export default function AssignedActions({ filters, assignmentVersion = 0 }) {
     if (!empId) {
       setActions([]);
       setError(
-        "Teacher information is unavailable. Please sign in again."
+        "Faculty information is unavailable. Please sign in again."
       );
       return;
     }
@@ -246,7 +247,7 @@ export default function AssignedActions({ filters, assignmentVersion = 0 }) {
                     </span>
 
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                      {action.assessment_type}
+                      {formatAssessmentLabel(action.assessment_type)}
                     </span>
                   </div>
 

@@ -2,6 +2,7 @@
 import useFilterStudentsStore from "@/store/useFilterStudentsStore";
 import useTeacherStore from "@/store/useTeacherStore";
 import MetricCards from "./MetricCards";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const StudentMatricSection = () => {
     const students = useFilterStudentsStore((state) => state.students);
@@ -12,7 +13,7 @@ const StudentMatricSection = () => {
             type: "students",
             label: "Total students",
             value: students.length,
-            description: `${filters.className} ${filters.assessment.toUpperCase()}`,
+            description: `${filters.className} ${formatAssessmentLabel(filters.assessment)}`,
             iconClassName: "text-[#2563EB]",
         },
         {

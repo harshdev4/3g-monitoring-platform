@@ -16,11 +16,14 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
+  LoaderCircle,
   RefreshCw,
   Search,
   Trash2,
   Users,
 } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
+import useAssessmentConfig from "@/hooks/useAssessmentConfig";
 
 import MetricCards from "@/components/teacher/MetricCards";
 import AssessmentAnalytics from "@/components/dashboard/AssessmentAnalytics";
@@ -31,12 +34,6 @@ import {
   matchesAttentionFilter,
 } from "@/lib/deanDashboard.mjs";
 
-const ASSESSMENTS = [
-  { value: "pre-mse", label: "Pre-MSE" },
-  { value: "mse-1", label: "MSE-1" },
-  { value: "mse-2", label: "MSE-2" },
-  { value: "ese", label: "ESE" },
-];
 const PAGE_SIZE = 10;
 const SAVED_VIEWS_KEY = "dean-dashboard-saved-views-v1";
 
@@ -163,6 +160,7 @@ function FilterSelect({
   onChange,
   disabled = false,
   emptyLabel,
+  loading = false,
 }) {
   return (
     <div className="min-w-0">
@@ -170,7 +168,10 @@ function FilterSelect({
         htmlFor={id}
         className="mb-1.5 block text-xs font-medium text-slate-700"
       >
-        {label}
+        <span className="inline-flex items-center gap-1">
+          {label}
+          {loading && <LoaderCircle size={12} className="animate-spin" aria-label="Loading options" />}
+        </span>
       </label>
       <div className="relative">
         <select
@@ -180,20 +181,26 @@ function FilterSelect({
           onChange={(event) => onChange(event.target.value)}
           className="h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-8 text-[13px] text-slate-800 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 disabled:bg-slate-50 disabled:text-slate-400"
         >
-          <option value="">
-            {emptyLabel || `All ${label.toLowerCase()}s`}
-          </option>
+          <option value="">{emptyLabel}</option>
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
           ))}
         </select>
-        <ChevronDown
-          size={12}
-          strokeWidth={1.8}
-          className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#71809A]"
-        />
+        {loading ? (
+          <LoaderCircle
+            size={12}
+            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 animate-spin text-[#71809A]"
+            aria-label="Loading assessment types"
+          />
+        ) : (
+          <ChevronDown
+            size={12}
+            strokeWidth={1.8}
+            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#71809A]"
+          />
+        )}
       </div>
     </div>
   );
@@ -210,6 +217,7 @@ function ChartCard({ title, subtitle, children }) {
 }
 
 export default function DeanDashboard() {
+  const assessmentConfig = useAssessmentConfig();
   const [mode, setMode] = useState("subject");
   const [filters, setFilters] = useState({
     semester: "1",
@@ -234,13 +242,27 @@ export default function DeanDashboard() {
   const [selectedSavedViewId, setSelectedSavedViewId] = useState("");
   const [savedViewNotice, setSavedViewNotice] = useState("");
   const [payload, setPayload] = useState({
-    options: { academicYears: [], programs: [], sections: [], subjects: [], faculties: [] },
+    options: { academicYears: [], programs: [], sections: [], subjects: [], faculties: [], assessments: [] },
     records: [],
   });
   const [requestResult, setRequestResult] = useState({ key: "", error: "" });
   const [retryCount, setRetryCount] = useState(0);
   const [reportError, setReportError] = useState("");
   const [downloading, setDownloading] = useState(false);
+
+  const availableAssessments = assessmentConfig.assessmentTypes
+    .filter((assessment) =>
+      !(filters.semester === "1" && assessment.type === "pre-mse")
+    )
+    .map((assessment) => ({
+      value: assessment.type,
+      label: formatAssessmentLabel(assessment.label || assessment.type),
+    }));
+  const selectedAssessment = availableAssessments.some(
+    (assessment) => assessment.value === filters.assessment
+  )
+    ? filters.assessment
+    : availableAssessments[0]?.value || "";
 
   useEffect(() => {
     let active = true;
@@ -272,14 +294,26 @@ export default function DeanDashboard() {
     };
   }, []);
 
-  const requestKey = JSON.stringify({ filters, retryCount });
-  const loading = requestResult.key !== requestKey;
-  const error = loading ? "" : requestResult.error;
+  const requestKey = JSON.stringify({
+    filters: { ...filters, assessment: selectedAssessment },
+    retryCount,
+  });
+  const assessmentReady = !assessmentConfig.loading &&
+    !assessmentConfig.error &&
+    Boolean(selectedAssessment);
+  const loading = assessmentConfig.loading ||
+    (assessmentReady && requestResult.key !== requestKey);
+  const error = assessmentConfig.error ||
+    (!assessmentConfig.loading && !selectedAssessment
+      ? "No assessment types are available."
+      : loading
+        ? ""
+        : requestResult.error);
 
   const fetchDashboard = useCallback(async (signal, key) => {
     const params = new URLSearchParams({
       semester: filters.semester,
-      assessment: filters.assessment,
+      assessment: selectedAssessment,
     });
     if (filters.academicYear) params.set("academicYear", filters.academicYear);
     if (filters.program) params.set("program", filters.program);
@@ -314,9 +348,10 @@ export default function DeanDashboard() {
         setPayload((current) => ({ ...current, records: [] }));
       }
     }
-  }, [filters]);
+  }, [filters, selectedAssessment]);
 
   useEffect(() => {
+    if (assessmentConfig.loading || assessmentConfig.error || !selectedAssessment) return;
     const controller = new AbortController();
     queueMicrotask(() => {
       if (!controller.signal.aborted) {
@@ -324,7 +359,13 @@ export default function DeanDashboard() {
       }
     });
     return () => controller.abort();
-  }, [fetchDashboard, requestKey]);
+  }, [
+    assessmentConfig.error,
+    assessmentConfig.loading,
+    fetchDashboard,
+    requestKey,
+    selectedAssessment,
+  ]);
 
   const allRecords = payload.records;
   const selectedFacultyId = payload.options.faculties.some(
@@ -343,8 +384,8 @@ export default function DeanDashboard() {
   const selectedCourseCode = availableSubjects.some(
     (subject) => subject.courseCode === courseCode
   ) ? courseCode : "";
-  const filtersReady = mode !== "faculty" || Boolean(
-    filters.program && filters.section && selectedFacultyId
+  const filtersReady = assessmentReady && (
+    mode !== "faculty" || Boolean(filters.program && filters.section && selectedFacultyId)
   );
 
   const scopedRecords = useMemo(() => {
@@ -369,7 +410,7 @@ export default function DeanDashboard() {
       if (!matchesAttentionFilter(
         record,
         attentionFilter,
-        filters.assessment,
+        selectedAssessment,
         mode === "faculty" ? selectedFacultyId : ""
       )) return false;
       const actions = getActions(record, mode === "faculty" ? selectedFacultyId : "");
@@ -400,7 +441,7 @@ export default function DeanDashboard() {
     categoryFilter,
     attendanceFilter,
     attentionFilter,
-    filters.assessment,
+    selectedAssessment,
     mode,
     selectedFacultyId,
     actionStatusFilter,
@@ -499,7 +540,7 @@ export default function DeanDashboard() {
         .filter((record) => matchesAttentionFilter(
           record,
           filter,
-          filters.assessment,
+          selectedAssessment,
           mode === "faculty" ? selectedFacultyId : ""
         ))
         .map((record) => record.university_roll_no)
@@ -524,7 +565,7 @@ export default function DeanDashboard() {
       overdue: overdue.size,
       atRisk: atRisk.size,
     };
-  }, [scopedRecords, filters.assessment, selectedFacultyId, mode]);
+  }, [scopedRecords, selectedAssessment, selectedFacultyId, mode]);
 
   const actionChart = useMemo(() => {
     const byCategory = new Map();
@@ -721,7 +762,7 @@ export default function DeanDashboard() {
     { value: "completed", label: "Completed" },
   ];
   const attentionCards = [
-    { key: "missing-marks", label: "Missing marks", count: attentionCounts.missing, detail: `No ${filters.assessment.toUpperCase()} mark or status uploaded` },
+    { key: "missing-marks", label: "Missing marks", count: attentionCounts.missing, detail: `No ${formatAssessmentLabel(selectedAssessment)} mark or status uploaded` },
     { key: "low-attendance", label: "Low attendance", count: attentionCounts.lowAttendance, detail: "Below 75% in the selected assessment" },
     { key: "persistent-gradual", label: "Persistent Gradual", count: attentionCounts.persistentGradual, detail: "Gradual in the current and previous assessment" },
     { key: "backlog", label: "Backlog", count: attentionCounts.backlog, detail: "Backlog recorded from the previous semester" },
@@ -960,7 +1001,7 @@ export default function DeanDashboard() {
         worksheet,
         2,
         1,
-        `Semester ${filters.semester} · ${filters.academicYear || "Academic year"} · ${filters.program || "All programs"} · ${filters.section || "All sections"} · ${filters.assessment.toUpperCase()} · ${subjectMode ? "Subject-wise" : "Faculty-wise"}`,
+        `Semester ${filters.semester} · ${filters.academicYear || "Academic year"} · ${filters.program || "All programs"} · ${filters.section || "All sections"} · ${formatAssessmentLabel(selectedAssessment)} · ${subjectMode ? "Subject-wise" : "Faculty-wise"}`,
         metadataStyle
       );
       mergeCells(worksheet, `A2:${lastColumn}2`);
@@ -1037,9 +1078,7 @@ export default function DeanDashboard() {
     ? subjectStudents.length
     : filteredRecords.length;
   const canDownload = filtersReady && showingCount > 0 && !loading;
-  const assessmentOptions = filters.semester === "1"
-    ? ASSESSMENTS.filter((assessment) => assessment.value !== "pre-mse")
-    : ASSESSMENTS;
+  const assessmentOptions = availableAssessments;
   const activeFilterChips = [
     attentionFilter && {
       key: "attention",
@@ -1154,6 +1193,7 @@ export default function DeanDashboard() {
               value: String(semester),
               label: `Semester ${semester}`,
             }))}
+            emptyLabel="All semesters"
             onChange={updateSemester}
           />
           <FilterSelect
@@ -1164,6 +1204,7 @@ export default function DeanDashboard() {
               value: year,
               label: year,
             }))}
+            emptyLabel="All academic years"
             onChange={(academicYear) => {
               setPage(1);
               setFilters((current) => ({ ...current, academicYear }));
@@ -1177,6 +1218,7 @@ export default function DeanDashboard() {
               value: program,
               label: program,
             }))}
+            emptyLabel="All classes / programs"
             onChange={updateProgram}
           />
           <FilterSelect
@@ -1187,6 +1229,7 @@ export default function DeanDashboard() {
               value: section,
               label: section,
             }))}
+            emptyLabel="All sections"
             onChange={updateSection}
             disabled={!filters.program}
           />
@@ -1196,6 +1239,7 @@ export default function DeanDashboard() {
               label="Faculty"
               value={selectedFacultyId}
               options={facultyOptions}
+              emptyLabel="Choose faculty"
               onChange={(value) => {
                 setPage(1);
                 setFacultyId(value);
@@ -1209,6 +1253,7 @@ export default function DeanDashboard() {
             label="Subject"
             value={selectedCourseCode}
             options={subjectOptions}
+            emptyLabel="All subjects"
             onChange={(value) => {
               setPage(1);
               setCourseCode(value);
@@ -1217,8 +1262,11 @@ export default function DeanDashboard() {
           <FilterSelect
             id="dean-assessment"
             label="Assessment"
-            value={filters.assessment}
+            value={selectedAssessment}
             options={assessmentOptions}
+            disabled={assessmentConfig.loading || Boolean(assessmentConfig.error)}
+            emptyLabel={assessmentConfig.loading ? "Loading assessments..." : "Select assessment"}
+            loading={assessmentConfig.loading}
             onChange={(assessment) => {
               setPage(1);
               setFilters((current) => ({ ...current, assessment }));
@@ -1240,6 +1288,7 @@ export default function DeanDashboard() {
             label="Attendance"
             value={attendanceFilter}
             options={attendanceOptions}
+            emptyLabel="All attendance levels"
             onChange={(value) => {
               setPage(1);
               setAttendanceFilter(value);
@@ -1250,6 +1299,7 @@ export default function DeanDashboard() {
             label="Action status"
             value={actionStatusFilter}
             options={actionStatusOptions}
+            emptyLabel="All action statuses"
             onChange={(value) => {
               setPage(1);
               setActionStatusFilter(value);
@@ -1260,6 +1310,7 @@ export default function DeanDashboard() {
             label="Action category"
             value={actionCategoryFilter}
             options={actionCategoryOptions}
+            emptyLabel="All action categories"
             onChange={(value) => {
               setPage(1);
               setActionCategoryFilter(value);
@@ -1384,7 +1435,7 @@ export default function DeanDashboard() {
             records={filteredRecords}
             coverageRecords={scopedRecords}
             semester={filters.semester}
-            selectedAssessment={filters.assessment}
+            selectedAssessment={selectedAssessment}
             loading={loading}
             onCategorySelect={applyCategoryFilter}
             subtitle={[
@@ -1621,7 +1672,7 @@ export default function DeanDashboard() {
                             <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2">
                               <p className="text-[9px] font-semibold uppercase tracking-wide text-amber-800">Why flagged</p>
                               <ul className="mt-1 space-y-0.5 text-[10px] text-amber-900">
-                                {attentionReasonList(record, filters.assessment, "", attentionFilter).map((reason) => (
+                                {attentionReasonList(record, selectedAssessment, "", attentionFilter).map((reason) => (
                                   <li key={reason}>{reason}</li>
                                 ))}
                               </ul>
@@ -1729,7 +1780,7 @@ export default function DeanDashboard() {
                       {attentionFilter && (
                         <td className="border-b border-[#EEF1F5] px-3 py-3">
                           <ul className="space-y-1 text-[10px] text-amber-900">
-                            {attentionReasonList(record, filters.assessment, selectedFacultyId, attentionFilter).map((reason) => (
+                            {attentionReasonList(record, selectedAssessment, selectedFacultyId, attentionFilter).map((reason) => (
                               <li key={reason} className="rounded bg-amber-50 px-2 py-1">{reason}</li>
                             ))}
                           </ul>

@@ -88,6 +88,8 @@
 
 The admin panel is available at `/dashboard/admin`. Its Excel template contains a `Users` sheet for student, teacher, and dean accounts and an `Assignments` sheet for student subject enrollments or teacher subject/section assignments. A workbook is imported atomically: a validation error prevents all rows from being saved.
 
+Admins can add or remove assessment types in the catalog; a type cannot be removed while it is referenced by saved records. Teacher and dean assessment filters load the available types from this catalog. The catalog also configures the 3G Gallant cutoff as a top-rank threshold (initially 10); ties at the cutoff are included. Run `npm run db:setup` after updating the application to create and seed these settings.
+
 User deactivation preserves academic history and immediately blocks future authenticated requests. Permanent deletion is separate and may cascade into student marks, submissions, or teacher-created activities; the panel requires confirmation and protects the last active admin. Dean dashboard data is restricted to the dean's department.
 
 The admin panel's **Student promotion** tab can promote an individual student, a section, or an entire department semester. Admins select completely failed students from the roster to leave them in the current semester for that promotion. Select the destination academic year, and create matching next-semester sections with teacher course assignments first; promoted students keep their section label and receive those courses. Existing enrollments and assessment history are preserved.

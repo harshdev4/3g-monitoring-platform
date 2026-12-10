@@ -59,7 +59,7 @@ export default function TeacherSubmissionForm({
         setSubmission(null);
 
         if (!empId) {
-            setError("Teacher information is unavailable. Please sign in again.");
+            setError("Faculty information is unavailable. Please sign in again.");
             return;
         }
 

@@ -1,4 +1,3 @@
-const ASSESSMENTS = new Set(["pre-mse", "mse-1", "mse-2", "ese"]);
 const MARK_STATUSES = new Set(["absent", "detain"]);
 
 function requiredText(value, label) {
@@ -19,7 +18,9 @@ export function normalizeIndividualMarkFilters(filters) {
     throw new Error("Choose a valid semester.");
   }
   if (!section) throw new Error("Choose a valid class section.");
-  if (!ASSESSMENTS.has(assessment)) throw new Error("Choose a valid assessment.");
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(assessment)) {
+    throw new Error("Choose a valid assessment.");
+  }
 
   return { semester, className, section, courseCode, academicYear, assessment };
 }

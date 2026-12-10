@@ -33,7 +33,7 @@ export async function POST(request, { params }) {
 
         if (!empId) {
             return NextResponse.json(
-                { error: "You must be signed in as a teacher." },
+                { error: "You must be signed in as faculty." },
                 { status: 401 }
             );
         }
@@ -122,12 +122,18 @@ export async function POST(request, { params }) {
             );
         }
 
-        if (!["pre-mse", "mse-1", "mse-2", "ese"].includes(assessment)) {
+        const assessmentTypeResult = await client.query(
+            `SELECT 1
+             FROM public.assessment_types
+             WHERE type = $1`,
+            [assessment]
+        );
+        if (assessmentTypeResult.rowCount === 0) {
             await client.query("ROLLBACK");
             transactionStarted = false;
 
             return NextResponse.json(
-                { error: "The action has an invalid assessment type." },
+                { error: "The action's assessment type is no longer available." },
                 { status: 400 }
             );
         }
@@ -280,7 +286,11 @@ export async function POST(request, { params }) {
             CASE
               WHEN backlog THEN 'Gradual'
               WHEN marks_rank IS NULL THEN NULL
-              WHEN marks_rank <= 10 THEN 'Gallant'
+              WHEN marks_rank <= (
+                SELECT setting_value
+                FROM public.app_settings
+                WHERE setting_key = 'three_g_top_rank_limit'
+              ) THEN 'Gallant'
               WHEN sgpa::numeric / 10 < 0.40 THEN 'Gradual'
               ELSE 'Growing'
             END AS three_g_category
@@ -353,7 +363,11 @@ export async function POST(request, { params }) {
             CASE
               WHEN marks_status IS NOT NULL THEN 'Gradual'
               WHEN marks_rank IS NULL THEN NULL
-              WHEN marks_rank <= 10 THEN 'Gallant'
+              WHEN marks_rank <= (
+                SELECT setting_value
+                FROM public.app_settings
+                WHERE setting_key = 'three_g_top_rank_limit'
+              ) THEN 'Gallant'
               WHEN obtained_mark::numeric
                    / NULLIF(max_mark, 0) < 0.40
                 THEN 'Gradual'

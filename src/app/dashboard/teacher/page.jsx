@@ -30,7 +30,7 @@ const page = async () => {
       <BackButton/>
       <div className="p-5">
         <UserWorkSpace
-          user={`${(teacher.role == "teacher" && "Teacher") || (teacher.role == "student" && "Student") || teacher.role == "dean" || "Dean"}`}
+          user={`${(teacher.role == "teacher" && "Faculty") || (teacher.role == "student" && "Student") || teacher.role == "dean" || "Dean"}`}
           name={teacher.name}
           designation={teacher.designation}
           pageTitle="Dashboard"

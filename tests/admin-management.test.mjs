@@ -36,7 +36,7 @@ test("normalizes user identity and validates role-specific student fields", () =
   assert.deepEqual(student.courseCodes, ["26CA201"]);
   assert.throws(
     () => normalizeUserPayload({ role: "admin", name: "Admin", email: "admin@example.edu", password: "long-password", deptCode: "MCA" }),
-    /Choose student, teacher, or dean/
+    /Choose student, faculty, or dean/
   );
 });
 

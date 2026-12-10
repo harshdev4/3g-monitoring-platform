@@ -5,7 +5,6 @@ import getUser from "@/app/api/users/getUser";
 import pool from "@/config/db.config";
 import { getActiveTeacherEmailFromSession, SESSION_COOKIE } from "@/lib/sessionGuard";
 
-const ASSESSMENTS = new Set(["pre-mse", "mse-1", "mse-2"]);
 const CATEGORIES = new Set(["Gradual", "Growing", "Gallant"]);
 
 export async function GET(request) {
@@ -18,7 +17,7 @@ export async function GET(request) {
 
     if (!teacher || teacher.role !== "teacher" || !teacher.empId) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to generate reports." },
+        { error: "You must be signed in as faculty to generate reports." },
         { status: 401 }
       );
     }
@@ -39,11 +38,24 @@ export async function GET(request) {
       !section ||
       !courseCode ||
       !academicYear ||
-      !ASSESSMENTS.has(assessment) ||
+      !assessment ||
       !["master", ...CATEGORIES].includes(reportType)
     ) {
       return NextResponse.json(
         { error: "Select a valid program, semester, class, course, year, assessment, and report type." },
+        { status: 400 }
+      );
+    }
+
+    const assessmentTypeResult = await pool.query(
+      `SELECT 1
+       FROM public.assessment_types
+       WHERE type = $1`,
+      [assessment]
+    );
+    if (assessmentTypeResult.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Select an assessment type that is currently available." },
         { status: 400 }
       );
     }
@@ -206,7 +218,10 @@ export async function GET(request) {
             END AS mse_1_rank,
             CASE WHEN mse_2_mark IS NULL OR mse_2_marks_status IS NOT NULL THEN NULL
               ELSE DENSE_RANK() OVER (ORDER BY mse_2_mark DESC NULLS LAST)
-            END AS mse_2_rank
+            END AS mse_2_rank,
+            CASE WHEN obtained_mark IS NULL OR marks_status IS NOT NULL THEN NULL
+              ELSE DENSE_RANK() OVER (ORDER BY obtained_mark DESC NULLS LAST)
+            END AS selected_assessment_rank
           FROM eligible_students
         ),
         categorized_students AS (
@@ -218,7 +233,11 @@ export async function GET(request) {
                   WHEN backlog THEN 'Gradual'
                   WHEN pre_mse_marks_status IS NOT NULL THEN 'Gradual'
                   WHEN sgpa IS NULL THEN NULL
-                  WHEN pre_mse_rank <= 10 THEN 'Gallant'
+                  WHEN pre_mse_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
                   WHEN sgpa::numeric / 10 < 0.40 THEN 'Gradual'
                   ELSE 'Growing'
                 END
@@ -226,16 +245,36 @@ export async function GET(request) {
                 CASE
                   WHEN mse_1_marks_status IS NOT NULL THEN 'Gradual'
                   WHEN mse_1_mark IS NULL THEN NULL
-                  WHEN mse_1_rank <= 10 THEN 'Gallant'
+                  WHEN mse_1_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
                   WHEN mse_1_mark::numeric / NULLIF(mse_1_max_mark, 0) < 0.40 THEN 'Gradual'
+                  ELSE 'Growing'
+                END
+              WHEN $6 = 'mse-2' THEN
+                CASE
+                  WHEN mse_2_marks_status IS NOT NULL THEN 'Gradual'
+                  WHEN mse_2_mark IS NULL THEN NULL
+                  WHEN mse_2_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
+                  WHEN mse_2_mark::numeric / NULLIF(mse_2_max_mark, 0) < 0.40 THEN 'Gradual'
                   ELSE 'Growing'
                 END
               ELSE
                 CASE
-                  WHEN mse_2_marks_status IS NOT NULL THEN 'Gradual'
-                  WHEN mse_2_mark IS NULL THEN NULL
-                  WHEN mse_2_rank <= 10 THEN 'Gallant'
-                  WHEN mse_2_mark::numeric / NULLIF(mse_2_max_mark, 0) < 0.40 THEN 'Gradual'
+                  WHEN marks_status IS NOT NULL THEN 'Gradual'
+                  WHEN obtained_mark IS NULL THEN NULL
+                  WHEN selected_assessment_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
+                  WHEN obtained_mark::numeric / NULLIF(max_mark, 0) < 0.40 THEN 'Gradual'
                   ELSE 'Growing'
                 END
             END AS three_g_category,
@@ -246,34 +285,57 @@ export async function GET(request) {
                   WHEN backlog THEN 'Gradual'
                   WHEN pre_mse_marks_status IS NOT NULL THEN 'Gradual'
                   WHEN sgpa IS NULL THEN NULL
-                  WHEN pre_mse_rank <= 10 THEN 'Gallant'
+                  WHEN pre_mse_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
                   WHEN sgpa::numeric / 10 < 0.40 THEN 'Gradual'
                   ELSE 'Growing'
                 END
-              ELSE
+              WHEN $6 = 'mse-2' THEN
                 CASE
                   WHEN mse_1_marks_status IS NOT NULL THEN 'Gradual'
                   WHEN mse_1_mark IS NULL THEN NULL
-                  WHEN mse_1_rank <= 10 THEN 'Gallant'
+                  WHEN mse_1_rank <= (
+                    SELECT setting_value
+                    FROM public.app_settings
+                    WHERE setting_key = 'three_g_top_rank_limit'
+                  ) THEN 'Gallant'
                   WHEN mse_1_mark::numeric / NULLIF(mse_1_max_mark, 0) < 0.40 THEN 'Gradual'
                   ELSE 'Growing'
                 END
+              ELSE NULL
             END AS previous_three_g_category,
             CASE
               WHEN $6 = 'pre-mse' THEN pre_mse_mark
               WHEN $6 = 'mse-1' THEN mse_1_mark
-              ELSE mse_2_mark
+              WHEN $6 = 'mse-2' THEN mse_2_mark
+              ELSE obtained_mark
             END AS selected_mark,
             CASE
               WHEN $6 = 'pre-mse' THEN pre_mse_max_mark
               WHEN $6 = 'mse-1' THEN mse_1_max_mark
-              ELSE mse_2_max_mark
+              WHEN $6 = 'mse-2' THEN mse_2_max_mark
+              ELSE max_mark
             END AS selected_max_mark,
             CASE
               WHEN $6 = 'pre-mse' THEN pre_mse_marks_status
               WHEN $6 = 'mse-1' THEN mse_1_marks_status
-              ELSE mse_2_marks_status
-            END AS selected_marks_status
+              WHEN $6 = 'mse-2' THEN mse_2_marks_status
+              ELSE marks_status
+            END AS selected_marks_status,
+            CASE
+              WHEN $6 = 'mse-1' THEN mse_1_attendance_pct
+              WHEN $6 = 'mse-2' THEN mse_2_attendance_pct
+              ELSE attendance_pct
+            END AS selected_attendance_pct,
+            CASE
+              WHEN $6 = 'mse-1' THEN mse_1_observation
+              WHEN $6 = 'mse-2' THEN mse_2_observation
+              WHEN $6 = 'pre-mse' THEN pre_mse_observation
+              ELSE faculty_observation
+            END AS selected_observation
           FROM ranked_students
         ),
         movement_students AS (
@@ -304,11 +366,14 @@ export async function GET(request) {
           selected_mark AS obtained_mark,
           selected_max_mark AS max_mark,
           selected_marks_status AS marks_status,
+          selected_attendance_pct,
+          selected_observation,
           sgpa,
           CASE
             WHEN $6 = 'pre-mse' THEN pre_mse_rank
             WHEN $6 = 'mse-1' THEN mse_1_rank
-            ELSE mse_2_rank
+            WHEN $6 = 'mse-2' THEN mse_2_rank
+            ELSE selected_assessment_rank
           END AS student_rank,
           three_g_category,
           category_movement,
@@ -397,7 +462,7 @@ export async function GET(request) {
       ).values()],
     });
   } catch (error) {
-    console.error("Teacher report generation failed:", error);
+    console.error("Faculty report generation failed:", error);
     return NextResponse.json(
       { error: "Unable to generate the requested report." },
       { status: 500 }

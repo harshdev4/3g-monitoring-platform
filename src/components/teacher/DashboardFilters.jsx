@@ -2,9 +2,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 import useTeacherStore from "@/store/useTeacherStore";
 import { usePathname } from "next/navigation";
+import useAssessmentConfig from "@/hooks/useAssessmentConfig";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 
 const DashboardFilters = () => {
@@ -16,6 +18,7 @@ const DashboardFilters = () => {
 
   const filters = useTeacherStore((state) => state.filters);
   const setFilters = useTeacherStore((state) => state.setFilters);
+  const assessmentConfig = useAssessmentConfig();
 
   useEffect(() => {
     if (program && filters.program !== program) {
@@ -103,15 +106,15 @@ const DashboardFilters = () => {
 
   const isFirstSemester = Number(filters.semester) === 1;
 
-  const filteredAssessments = [
-    ...(!pathname.includes("/teacher/upload-marks") && !isFirstSemester
-      ? [{ value: "pre-mse", label: "Pre-MSE" }]
-      : []
-    ),
-    { value: "mse-1", label: "MSE-1" },
-    { value: "mse-2", label: "MSE-2" },
-    { value: "ese", label: "ESE" },
-  ];
+  const filteredAssessments = assessmentConfig.assessmentTypes
+    .filter((assessment) =>
+      !((pathname.includes("/teacher/upload-marks") || isFirstSemester) &&
+        assessment.type === "pre-mse")
+    )
+    .map((assessment) => ({
+      value: assessment.type,
+      label: formatAssessmentLabel(assessment.label || assessment.type),
+    }));
 
   const academicYears = unique(
     storedCourses
@@ -147,6 +150,13 @@ const DashboardFilters = () => {
     }
 
     fields.forEach((filter) => {
+      if (
+        filter.key === "assessment" &&
+        (assessmentConfig.loading || assessmentConfig.error)
+      ) {
+        return;
+      }
+
       const currentValue = filters[filter.key] ?? "";
 
       const hasCurrentValue = filter.options.some(
@@ -172,7 +182,14 @@ const DashboardFilters = () => {
       }
     });
 
-  }, [program, filters, fields, setFilters]);
+  }, [
+    program,
+    filters,
+    fields,
+    setFilters,
+    assessmentConfig.loading,
+    assessmentConfig.error,
+  ]);
 
 
   return (
@@ -188,7 +205,12 @@ const DashboardFilters = () => {
               htmlFor={`filter-${filter.key}`}
               className="mb-1 block text-[11px] font-medium text-[#52627A]"
             >
-              {filter.label}
+              <span className="inline-flex items-center gap-1">
+                {filter.label}
+                {filter.key === "assessment" && assessmentConfig.loading && (
+                  <LoaderCircle size={11} className="animate-spin" aria-label="Loading assessment types" />
+                )}
+              </span>
             </label>
 
             <div className="relative w-full lg:max-w-32">
@@ -198,10 +220,17 @@ const DashboardFilters = () => {
                 onChange={(event) =>
                   updateFilter(filter.key, filter.label, event.target.value)
                 }
-                className="h-8 w-full appearance-none rounded border border-[#DCE3EC] bg-white px-2 pr-7 text-[12px] text-[#253B59] outline-none transition focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]/20"
+                disabled={filter.key === "assessment" && (
+                  assessmentConfig.loading || Boolean(assessmentConfig.error)
+                )}
+                className="h-8 w-full appearance-none rounded border border-[#DCE3EC] bg-white px-2 pr-7 text-[12px] text-[#253B59] outline-none transition focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:bg-slate-50"
               >
                 <option value="">
-                  Select {filter.label}
+                  {filter.key === "assessment" && assessmentConfig.loading
+                    ? "Loading assessments..."
+                    : filter.key === "assessment" && assessmentConfig.error
+                      ? "Assessment list unavailable"
+                      : `Select ${filter.label}`}
                 </option>
 
                 {filter.options.map((option) => (
@@ -220,6 +249,11 @@ const DashboardFilters = () => {
           </div>
         ))}
       </div>
+      {assessmentConfig.error && (
+        <p role="alert" className="mt-2 text-[11px] text-red-600">
+          {assessmentConfig.error}
+        </p>
+      )}
     </section>
   );
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, RefreshCw, Save, X } from "lucide-react";
+import { CheckCircle2, LoaderCircle, RefreshCw, Save, X } from "lucide-react";
 import DashboardFilters from "@/components/teacher/DashboardFilters";
 import useTeacherStore from "@/store/useTeacherStore";
 // Import modular fragments
@@ -12,6 +12,8 @@ import Header from "@/components/dashboard/Header";
 import ViewUploadHistory from "./fragments/ViewUploadHistory";
 import axios from "axios";
 import { Toaster, toast } from 'sonner';
+import useAssessmentConfig from "@/hooks/useAssessmentConfig";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -47,6 +49,11 @@ const UploadMarks = () => {
   });
 
   const activeFilters = useTeacherStore((state) => state.filters);
+  const {
+    threeGTopRankLimit,
+    loading: assessmentConfigLoading,
+    error: assessmentConfigError,
+  } = useAssessmentConfig();
   const individualFiltersReady = Boolean(
     activeFilters.semester &&
     activeFilters.className &&
@@ -119,6 +126,10 @@ const UploadMarks = () => {
 
   // File Validation Logic
   const runValidation = (rows, overrideMax = maxMarks) => {
+    if (!Number.isInteger(threeGTopRankLimit)) {
+      throw new Error("Wait for the 3G category criteria to finish loading before validating marks.");
+    }
+
     let errors = 0;
     const rollCounts = {};
     rows.forEach(r => {
@@ -225,7 +236,7 @@ const UploadMarks = () => {
         rank += 1;
       }
       validatedRows[index].three_g_category =
-        rank <= 10
+        rank <= threeGTopRankLimit
           ? "Gallant"
           : percentage < 40
             ? "Gradual"
@@ -470,7 +481,7 @@ const downloadTemplate = async () => {
       worksheet,
       1,
       1,
-      `Student List for ${activeFilters.assessment ?? ""}`,
+      `Student List for ${formatAssessmentLabel(activeFilters.assessment)}`,
       titleStyle
     );
 
@@ -755,6 +766,17 @@ const downloadTemplate = async () => {
               <DashboardFilters />
             </div>
           </div>
+          {assessmentConfigLoading && (
+            <p className="flex items-center gap-2 text-[11px] text-slate-500">
+              <LoaderCircle size={13} className="animate-spin" />
+              Loading assessment criteria...
+            </p>
+          )}
+          {assessmentConfigError && (
+            <p role="alert" className="text-[11px] text-red-600">
+              {assessmentConfigError}
+            </p>
+          )}
 
           {/* Phases 1 & 2: Upload Section */}
           {(currentPhase === 1 || currentPhase === 2) && (
@@ -853,7 +875,7 @@ const downloadTemplate = async () => {
                   Add marks for one student
                 </h2>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  {activeFilters.courseName || activeFilters.courses} · Semester {activeFilters.semester} · {activeFilters.className} · {activeFilters.academicYear} · {activeFilters.assessment?.toUpperCase()}
+                  {activeFilters.courseName || activeFilters.courses} · Semester {activeFilters.semester} · {activeFilters.className} · {activeFilters.academicYear} · {formatAssessmentLabel(activeFilters.assessment)}
                 </p>
               </div>
               <button

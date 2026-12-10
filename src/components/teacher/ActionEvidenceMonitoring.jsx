@@ -104,7 +104,7 @@ export default function ActionEvidenceMonitoring() {
     {
       value: studentEvidenceCount + teacherEvidenceCount,
       label: "evidence submissions",
-      description: `${studentEvidenceCount} student · ${teacherEvidenceCount} teacher`,
+      description: `${studentEvidenceCount} student · ${teacherEvidenceCount} faculty members`,
     },
   ];
 

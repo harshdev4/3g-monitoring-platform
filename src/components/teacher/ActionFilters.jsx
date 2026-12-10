@@ -2,15 +2,10 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { ChevronDown, Filter } from "lucide-react";
+import { ChevronDown, Filter, LoaderCircle } from "lucide-react";
 import useTeacherStore from "@/store/useTeacherStore";
-
-const ASSESSMENTS = [
-  { value: "pre-mse", label: "Pre-MSE" },
-  { value: "mse-1", label: "MSE-1" },
-  { value: "mse-2", label: "MSE-2" },
-  { value: "ese", label: "ESE" },
-];
+import useAssessmentConfig from "@/hooks/useAssessmentConfig";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const CATEGORIES = [
   { value: "Gradual", label: "Gradual" },
@@ -26,7 +21,7 @@ const unique = (values) => [
   ),
 ];
 
-function SelectField({ label, options, value, onChange }) {
+function SelectField({ label, options, value, onChange, loading = false, error = "" }) {
   return (
     <label className="min-w-0 text-[11px] font-medium text-[#52627A]">
       <span className="mb-1 block">{label}</span>
@@ -35,11 +30,13 @@ function SelectField({ label, options, value, onChange }) {
         <select
           value={value ?? ""}
           onChange={(event) => onChange(event.target.value)}
-          disabled={options.length === 0}
+          disabled={loading || Boolean(error) || options.length === 0}
           className="h-9 w-full appearance-none rounded-md border border-[#DCE3EC] bg-white px-2.5 pr-8 text-xs text-[#253B59] outline-none transition focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
         >
           {options.length === 0 && (
-            <option value="">No options available</option>
+            <option value="">
+              {loading ? "Loading assessments..." : error ? "Assessment list unavailable" : "No options available"}
+            </option>
           )}
 
           {options.map((option) => (
@@ -49,10 +46,18 @@ function SelectField({ label, options, value, onChange }) {
           ))}
         </select>
 
-        <ChevronDown
-          size={13}
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71809A]"
-        />
+        {loading ? (
+          <LoaderCircle
+            size={13}
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-[#71809A]"
+            aria-label="Loading assessment types"
+          />
+        ) : (
+          <ChevronDown
+            size={13}
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71809A]"
+          />
+        )}
       </span>
     </label>
   );
@@ -63,6 +68,7 @@ export default function ActionFilters({ filters, setFilters }) {
   const assignedCourses = useTeacherStore(
     (state) => state.assignedCourses
   );
+  const assessmentConfig = useAssessmentConfig();
 
   const courseRecords = useMemo(() => assignedCourses ?? [], [assignedCourses]);
 
@@ -165,13 +171,17 @@ export default function ActionFilters({ filters, setFilters }) {
 
   const isFirstSemester = Number(activeSemester) === 1;
 
-  const assessments = isFirstSemester
-    ? ASSESSMENTS.filter((item) => item.value !== "pre-mse")
-    : ASSESSMENTS;
+  const assessments = assessmentConfig.assessmentTypes
+    .filter((assessment) => !(isFirstSemester && assessment.type === "pre-mse"))
+    .map((assessment) => ({
+      value: assessment.type,
+      label: formatAssessmentLabel(assessment.label || assessment.type),
+    }));
 
   // Apply defaults and clear invalid dependent selections.
   // One state update avoids several competing setFilters calls.
   useEffect(() => {
+    if (assessmentConfig.loading || assessmentConfig.error) return;
     const current = filters ?? {};
 
     const validAssessment = assessments.some(
@@ -214,6 +224,8 @@ export default function ActionFilters({ filters, setFilters }) {
     activeSection,
     courses,
     assessments,
+    assessmentConfig.loading,
+    assessmentConfig.error,
   ]);
 
   const updateFilter = (key, value) => {
@@ -346,9 +358,16 @@ export default function ActionFilters({ filters, setFilters }) {
             options={field.options}
             value={field.value}
             onChange={(value) => updateFilter(field.key, value)}
+            loading={field.key === "assessment" && assessmentConfig.loading}
+            error={field.key === "assessment" ? assessmentConfig.error : ""}
           />
         ))}
       </div>
+      {assessmentConfig.error && (
+        <p role="alert" className="mt-2 text-[11px] text-red-600">
+          {assessmentConfig.error}
+        </p>
+      )}
     </section>
   );
 }

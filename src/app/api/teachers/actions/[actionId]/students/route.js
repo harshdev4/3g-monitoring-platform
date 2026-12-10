@@ -25,7 +25,7 @@ export async function GET(request, context) {
 
     if (!actionId || !empId) {
       return NextResponse.json(
-        { message: "Teacher sign-in is required." },
+        { message: "Faculty sign-in is required." },
         { status: 401 }
       );
     }

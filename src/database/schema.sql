@@ -196,6 +196,20 @@ CREATE TABLE IF NOT EXISTS public.course_enrollment (
 -- 9. ASSESSMENT IMPORTS
 -- ------------------------------------------------------------
 
+CREATE TABLE IF NOT EXISTS public.assessment_types (
+    type VARCHAR(50) PRIMARY KEY,
+    label VARCHAR(100) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT assessment_types_type_format
+        CHECK (type ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
+);
+
+CREATE TABLE IF NOT EXISTS public.app_settings (
+    setting_key VARCHAR(100) PRIMARY KEY,
+    setting_value INTEGER NOT NULL CHECK (setting_value > 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS public.assessment_imports (
     import_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     file_name VARCHAR(255),
@@ -294,6 +308,18 @@ CREATE TABLE IF NOT EXISTS public.assessments2 (
             (course_id, student_id, semester, academic_year)
         ON DELETE CASCADE
 );
+
+ALTER TABLE public.assessments
+    DROP CONSTRAINT IF EXISTS assessments_type_check;
+
+ALTER TABLE public.assessments
+    ALTER COLUMN type TYPE VARCHAR(50);
+
+ALTER TABLE public.assessments2
+    DROP CONSTRAINT IF EXISTS assessments2_type_check;
+
+ALTER TABLE public.assessments2
+    ALTER COLUMN type TYPE VARCHAR(50);
 
 
 -- ------------------------------------------------------------
@@ -576,6 +602,59 @@ CREATE INDEX IF NOT EXISTS idx_action_assignments_enrollment
 
 CREATE INDEX IF NOT EXISTS idx_activities_course
     ON public.activities(course_code);
+
+INSERT INTO public.assessment_types (type, label)
+VALUES
+    ('pre-mse', 'Pre-MSE'),
+    ('mse-1', 'MSE-1'),
+    ('mse-2', 'MSE-2'),
+    ('ese', 'ESE')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.assessment_types (type, label)
+SELECT DISTINCT
+    normalized.type,
+    CASE normalized.type
+        WHEN 'pre-mse' THEN 'Pre-MSE'
+        WHEN 'mse-1' THEN 'MSE-1'
+        WHEN 'mse-2' THEN 'MSE-2'
+        WHEN 'ese' THEN 'ESE'
+        ELSE INITCAP(REPLACE(normalized.type, '-', ' '))
+    END
+FROM (
+    SELECT CASE
+        WHEN REGEXP_REPLACE(LOWER(BTRIM(value)), '[^a-z0-9]+', '', 'g') = 'mse1'
+            THEN 'mse-1'
+        WHEN REGEXP_REPLACE(LOWER(BTRIM(value)), '[^a-z0-9]+', '', 'g') = 'mse2'
+            THEN 'mse-2'
+        ELSE TRIM(BOTH '-' FROM REGEXP_REPLACE(
+            LOWER(BTRIM(value)),
+            '[^a-z0-9]+',
+            '-',
+            'g'
+        ))
+    END AS type
+    FROM (
+        SELECT type AS value FROM public.assessments
+        UNION ALL
+        SELECT type AS value FROM public.assessments2
+        UNION ALL
+        SELECT assessment_type AS value FROM public.assessment_imports
+        UNION ALL
+        SELECT assessment_type AS value FROM public.action_templates
+        UNION ALL
+        SELECT assessment_type AS value FROM public.activities
+        UNION ALL
+        SELECT assessment_type AS value FROM public.teacher_action_submissions
+    ) existing_types
+    WHERE value IS NOT NULL AND BTRIM(value) <> ''
+) normalized
+WHERE normalized.type <> ''
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.app_settings (setting_key, setting_value)
+VALUES ('three_g_top_rank_limit', 10)
+ON CONFLICT (setting_key) DO NOTHING;
 
 COMMIT;
 

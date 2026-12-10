@@ -53,7 +53,7 @@ export async function GET(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "Teacher sign-in is required." },
+        { error: "Faculty sign-in is required." },
         { status: 401 }
       );
     }
@@ -66,6 +66,16 @@ export async function GET(request) {
       academicYear: params.get("academicYear"),
       assessment: params.get("assessment"),
     });
+    const assessmentType = await pool.query(
+      `SELECT 1 FROM public.assessment_types WHERE type = $1`,
+      [filters.assessment]
+    );
+    if (assessmentType.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Select an assessment type that is currently available." },
+        { status: 400 }
+      );
+    }
     if (!await hasCourseAssignment(pool, teacher.empId, filters)) {
       return NextResponse.json(
         { error: "You are not assigned to this course, class, semester, and academic year." },
@@ -134,7 +144,7 @@ export async function POST(request) {
     const teacher = await getTeacher();
     if (!teacher) {
       return NextResponse.json(
-        { error: "Teacher sign-in is required." },
+        { error: "Faculty sign-in is required." },
         { status: 401 }
       );
     }
@@ -144,6 +154,17 @@ export async function POST(request) {
       input = normalizeIndividualMarksInput(await request.json());
     } catch (error) {
       return invalidInput(error);
+    }
+
+    const assessmentType = await pool.query(
+      `SELECT 1 FROM public.assessment_types WHERE type = $1`,
+      [input.assessment]
+    );
+    if (assessmentType.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Select an assessment type that is currently available." },
+        { status: 400 }
+      );
     }
 
     client = await pool.connect();

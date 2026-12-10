@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Header from "@/components/dashboard/Header";
 import { Info, Search } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const PAGE_SIZE = 5;
 
@@ -89,7 +90,7 @@ export default function ViewUploadHistory({
           <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                Teacher workspace / Upload Marks / History
+                Faculty workspace / Upload Marks / History
               </p>
               <h1 className="mt-1 text-2xl font-bold">Upload History</h1>
               <p className="mt-1 text-xs text-slate-500">
@@ -128,7 +129,9 @@ export default function ViewUploadHistory({
                 <select className={`${inputClass} mt-1`} value={assessmentFilter}
                   onChange={(event) => { setAssessmentFilter(event.target.value); setPage(1); }}>
                   <option value="">All assessments</option>
-                  {uniqueValues("assessment").map((value) => <option key={value}>{value}</option>)}
+                  {uniqueValues("assessment").map((value) => (
+                    <option key={value} value={value}>{formatAssessmentLabel(value)}</option>
+                  ))}
                 </select>
               </label>
               <label className="text-[11px] font-semibold text-slate-600">
@@ -206,7 +209,7 @@ export default function ViewUploadHistory({
                       <td className="px-5 py-4"><span className="font-medium">{row.id}</span><span className="mx-1 text-slate-400">·</span>{row.filename}</td>
                       <td className="px-5 py-4"><div>{row.date} {row.time}</div><div className="text-[11px] text-slate-500">{row.uploader || "Unknown uploader"}</div></td>
                       <td className="px-5 py-4">{row.class}</td><td className="px-5 py-4">{row.subject}</td>
-                      <td className="px-5 py-4">{row.assessment}</td><td className="px-5 py-4">{row.rows}</td>
+                      <td className="px-5 py-4">{formatAssessmentLabel(row.assessment)}</td><td className="px-5 py-4">{row.rows}</td>
                       <td className="px-5 py-4">{row.errors}</td><td className="px-5 py-4">{row.status}</td>
                       <td className="px-5 py-4">
                         {row.fileUrl ? <button type="button" onClick={(event) => { event.stopPropagation(); downloadImport(row); }}
@@ -237,7 +240,7 @@ export default function ViewUploadHistory({
                 <h2 className="text-base font-bold">Selected import · {selectedImport.id}</h2>
                 <p className="mt-3 text-sm font-semibold">{selectedImport.rows} records · {selectedImport.status}</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {selectedImport.subject} · {selectedImport.assessment} · {selectedImport.class} · {selectedImport.academicYear}
+                  {selectedImport.subject} · {formatAssessmentLabel(selectedImport.assessment)} · {selectedImport.class} · {selectedImport.academicYear}
                 </p>
                 <p className="mt-4 text-xs text-slate-600">Uploaded by {selectedImport.uploader || "Unknown uploader"}</p>
                 {selectedImport.fileUrl && (

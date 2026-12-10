@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import TeacherSubmissionForm from "@/components/teacher/TeacherSubmissionForm";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 function getApiError(error, fallback) {
     const data = error?.response?.data;
@@ -133,7 +134,7 @@ function ActionModal({ action, filters, onClose, onAssigned }) {
                 <div className="mb-4 flex items-start justify-between gap-3">
                     <div>
                         <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-blue-600">
-                            {action.target_category} · {action.assessment_type}
+                            {action.target_category} · {formatAssessmentLabel(action.assessment_type)}
                         </p>
 
                         <h2
@@ -167,7 +168,7 @@ function ActionModal({ action, filters, onClose, onAssigned }) {
                         filters={filters}
                         onSubmitted={(submission) => {
                             setMessage(
-                                submission?.message || "Teacher submission uploaded successfully."
+                                submission?.message || "Faculty submission uploaded successfully."
                             );
                         }}
                     />
@@ -321,7 +322,7 @@ export default function ActionList({ filters, onAssigned }) {
 
                         <p className="mt-1 text-xs text-slate-500">
                             Actions for {category || "the selected category"} ·{" "}
-                            {assessment || "the selected assessment"}
+                            {formatAssessmentLabel(assessment) || "the selected assessment"}
                         </p>
                     </div>
 
@@ -405,7 +406,7 @@ export default function ActionList({ filters, onAssigned }) {
 
                                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                                     <span className="text-[11px] text-slate-500">
-                                        {action.target_category} · {action.assessment_type}
+                                        {action.target_category} · {formatAssessmentLabel(action.assessment_type)}
                                     </span>
 
                                     <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600">

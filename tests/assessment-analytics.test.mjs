@@ -11,6 +11,20 @@ import {
   matchesAttentionFilter,
 } from "../src/lib/deanDashboard.mjs";
 import { normalizeIndividualMarksInput } from "../src/lib/individualMarks.mjs";
+import {
+  formatAssessmentLabel,
+  formatPersonName,
+  normalizeAssessmentType,
+} from "../src/lib/assessmentTypes.mjs";
+
+test("normalizes assessment names and consistently formats legacy MSE-1 labels", () => {
+  assert.equal(normalizeAssessmentType("MSE1"), "mse-1");
+  assert.equal(normalizeAssessmentType("Quiz 1"), "quiz-1");
+  assert.equal(formatAssessmentLabel("mse1"), "MSE-1");
+  assert.equal(formatAssessmentLabel("MSE_1"), "MSE-1");
+  assert.equal(formatPersonName("Dr.", "Ada Teacher"), "Dr. Ada Teacher");
+  assert.equal(formatPersonName("", "Ada Teacher"), "Ada Teacher");
+});
 
 test("builds category, movement, score-spread, and mover data from assessment history", () => {
   const records = [
@@ -182,4 +196,17 @@ test("validates individual marks and requires absent or detain for blank or zero
     ...base,
     marks: "24",
   }).obtainedMark, 24);
+  assert.equal(normalizeIndividualMarksInput({
+    ...base,
+    filters: { ...base.filters, assessment: "quiz-1" },
+    marks: "24",
+  }).assessment, "quiz-1");
+  assert.throws(
+    () => normalizeIndividualMarksInput({
+      ...base,
+      filters: { ...base.filters, assessment: "Quiz 1" },
+      marks: "24",
+    }),
+    /Choose a valid assessment/
+  );
 });

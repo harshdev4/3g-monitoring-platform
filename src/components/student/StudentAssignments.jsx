@@ -14,6 +14,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const STATUS_LABELS = {
   submitted: "Submitted",
@@ -116,7 +117,7 @@ function AssignmentCard({ assignment, onSubmit }) {
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <InfoChip label="Your category" value={assignment.student_category || "Not categorized"} />
-        <InfoChip label="Assessment" value={assignment.assessment_type || "Not specified"} />
+        <InfoChip label="Assessment" value={formatAssessmentLabel(assignment.assessment_type) || "Not specified"} />
         <InfoChip label="Semester" value={assignment.semester ? `Semester ${assignment.semester}` : "—"} />
         <InfoChip label="Due date" value={formatDueDate(assignment.due_date)} icon={CalendarDays} />
       </div>
@@ -131,7 +132,7 @@ function AssignmentCard({ assignment, onSubmit }) {
 
       {assignment.review_feedback && (
         <div className="mt-3 rounded-md border border-rose-100 bg-rose-50 p-3 text-[12px] text-rose-800">
-          <span className="font-semibold">Teacher feedback:</span> {assignment.review_feedback}
+          <span className="font-semibold">Faculty feedback:</span> {assignment.review_feedback}
         </div>
       )}
 
@@ -292,7 +293,7 @@ function SubmissionModal({ assignment, onClose, onSubmitted }) {
           </label>
 
           <label htmlFor="submission-note" className="block">
-            <span className="text-[12px] font-medium text-slate-700">Note for your teacher <span className="font-normal text-slate-400">(optional)</span></span>
+            <span className="text-[12px] font-medium text-slate-700">Note for faculty <span className="font-normal text-slate-400">(optional)</span></span>
             <textarea
               id="submission-note"
               value={note}
@@ -479,7 +480,7 @@ export default function StudentAssignments({ view = "dashboard" }) {
             </h3>
             <p className="mt-1 text-[12px] text-[#71809A]">
               {assignments.length === 0
-                ? "New assignments from your teachers will appear here."
+                ? "New assignments from faculty members will appear here."
                 : view === "dashboard"
                   ? "There are no pending assignments right now."
                   : "No assignments match the selected subject."}

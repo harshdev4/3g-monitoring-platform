@@ -1,4 +1,5 @@
 import pool from "@/config/db.config";
+import { formatPersonName } from "@/lib/assessmentTypes.mjs";
 
 const getUser = async (identifier) => {
     if (!identifier) return null;
@@ -28,7 +29,7 @@ const getUser = async (identifier) => {
             empId: user.emp_id,
             role: user.role,
             prefix: user.prefix,
-            name: user.name,
+            name: formatPersonName(user.prefix, user.name),
             dept: user.dept_name,
             program: "MCA",
             mail: user.mail_id,

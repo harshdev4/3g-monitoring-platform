@@ -1,13 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const ASSESSMENT_LABELS = {
-  "pre-mse": "Pre-MSE",
-  "mse-1": "MSE-1",
-  "mse-2": "MSE-2",
-  ese: "ESE",
-};
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 export default function TeacherObservations({
   studentId,
@@ -119,10 +113,10 @@ export default function TeacherObservations({
   return (
     <section className="rounded-lg border border-[#E5EAF1] bg-white p-4">
       <h2 className="text-base font-semibold text-[#20375D]">
-        Teacher observation
+        Faculty observation
       </h2>
       <p className="mt-1 text-xs text-[#7183A3]">
-        {ASSESSMENT_LABELS[assessment] ?? assessment} · {courseCode}
+        {formatAssessmentLabel(assessment)} · {courseCode}
       </p>
 
       {(error || contextError) && (
@@ -182,7 +176,7 @@ export default function TeacherObservations({
                 className="rounded-md bg-slate-50 p-3"
               >
                 <h4 className="text-xs font-semibold text-slate-700">
-                  {ASSESSMENT_LABELS[item.assessment] ?? item.assessment}
+                  {formatAssessmentLabel(item.assessment)}
                 </h4>
                 <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">
                   {item.observation}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import pool from "@/config/db.config";
 import { getAdminSession } from "@/lib/adminAuth";
+import { normalizeAssessmentType } from "@/lib/assessmentTypes.mjs";
 
 function unauthorized() {
   return NextResponse.json({ error: "Admin sign-in is required." }, { status: 401 });
@@ -28,7 +29,7 @@ export async function GET() {
   if (!admin) return unauthorized();
 
   try {
-    const [departments, courses, sections, offerings] = await Promise.all([
+    const [departments, courses, sections, offerings, assessmentTypes, settings] = await Promise.all([
       pool.query(
         `SELECT dept_code, dept_name
          FROM public.departments
@@ -64,6 +65,22 @@ export async function GET() {
          JOIN public.courses c ON c.course_code = co.course_code
          ORDER BY d.dept_name, c.course_name`
       ),
+      pool.query(
+        `SELECT type, label
+         FROM public.assessment_types
+         ORDER BY CASE type
+           WHEN 'pre-mse' THEN 1
+           WHEN 'mse-1' THEN 2
+           WHEN 'mse-2' THEN 3
+           WHEN 'ese' THEN 4
+           ELSE 5
+         END, label, type`
+      ),
+      pool.query(
+        `SELECT setting_value
+         FROM public.app_settings
+         WHERE setting_key = 'three_g_top_rank_limit'`
+      ),
     ]);
 
     return NextResponse.json({
@@ -71,6 +88,8 @@ export async function GET() {
       courses: courses.rows,
       sections: sections.rows,
       offerings: offerings.rows,
+      assessmentTypes: assessmentTypes.rows,
+      threeGTopRankLimit: settings.rows[0]?.setting_value ?? 10,
     });
   } catch (error) {
     console.error("Admin catalog fetch failed:", error);
@@ -125,6 +144,36 @@ export async function POST(request) {
          ON CONFLICT (dept_code, course_code) DO NOTHING`,
         [deptCode, courseCode]
       );
+    } else if (body.type === "assessment") {
+      const label = requiredText(body.label, "Assessment name", 100);
+      const type = normalizeAssessmentType(label);
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(type)) {
+        return NextResponse.json(
+          { error: "Assessment name must include at least one letter or number." },
+          { status: 400 }
+        );
+      }
+      await pool.query(
+        `INSERT INTO public.assessment_types (type, label)
+         VALUES ($1, $2)`,
+        [type, label]
+      );
+    } else if (body.type === "3g-threshold") {
+      const value = Number(body.value);
+      if (!Number.isInteger(value) || value < 1 || value > 5000) {
+        return NextResponse.json(
+          { error: "The top-rank threshold must be a whole number between 1 and 5000." },
+          { status: 400 }
+        );
+      }
+      await pool.query(
+        `INSERT INTO public.app_settings (setting_key, setting_value)
+         VALUES ('three_g_top_rank_limit', $1)
+         ON CONFLICT (setting_key) DO UPDATE
+         SET setting_value = EXCLUDED.setting_value,
+             updated_at = NOW()`,
+        [value]
+      );
     } else {
       return NextResponse.json({ error: "Choose a supported catalog item." }, { status: 400 });
     }
@@ -132,7 +181,10 @@ export async function POST(request) {
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
     if (error?.code === "23505") {
-      return NextResponse.json({ error: "That catalog code already exists." }, { status: 409 });
+      return NextResponse.json(
+        { error: body.type === "assessment" ? "That assessment type already exists." : "That catalog code already exists." },
+        { status: 409 }
+      );
     }
     if (error?.code === "23503") {
       return NextResponse.json({ error: "Choose an existing department and subject." }, { status: 400 });
@@ -199,6 +251,25 @@ export async function DELETE(request) {
         "Department"
       );
       await client.query(`DELETE FROM public.departments WHERE dept_code = $1`, [code]);
+    } else if (body.type === "assessment") {
+      const type = requiredText(body.assessmentType, "Assessment type", 50);
+      await ensureUnused(
+        client,
+        `SELECT (
+           (SELECT COUNT(*) FROM public.assessments WHERE type = $1) +
+           (SELECT COUNT(*) FROM public.assessments2 WHERE type = $1) +
+           (SELECT COUNT(*) FROM public.assessment_imports WHERE assessment_type = $1) +
+           (SELECT COUNT(*) FROM public.action_templates WHERE assessment_type = $1) +
+           (SELECT COUNT(*) FROM public.activities WHERE assessment_type = $1) +
+           (SELECT COUNT(*) FROM public.teacher_action_submissions WHERE assessment_type = $1)
+         )::INT AS usage_count`,
+        [type],
+        "Assessment type"
+      );
+      await client.query(
+        `DELETE FROM public.assessment_types WHERE type = $1`,
+        [type]
+      );
     } else if (body.type === "course") {
       const code = requiredText(body.code, "Subject code", 50).toUpperCase();
       await ensureUnused(

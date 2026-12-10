@@ -4,11 +4,12 @@ import {
   ChartNoAxesColumnIncreasing,
   GraduationCap,
 } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const ASSESSMENTS = [
   { label: "Pre-MSE", mark: "pre_mse_mark", max: "pre_mse_max_mark", status: "pre_mse_status" },
-  { label: "MSE 1", mark: "mse_1_mark", max: "mse_1_max_mark", status: "mse_1_status" },
-  { label: "MSE 2", mark: "mse_2_mark", max: "mse_2_max_mark", status: "mse_2_status" },
+  { label: "MSE-1", mark: "mse_1_mark", max: "mse_1_max_mark", status: "mse_1_status" },
+  { label: "MSE-2", mark: "mse_2_mark", max: "mse_2_max_mark", status: "mse_2_status" },
   { label: "ESE", mark: "ese_mark", max: "ese_max_mark", status: "ese_status" },
 ];
 
@@ -149,7 +150,7 @@ function SubjectCard({ subject }) {
                 />
               </div>
               <p className="mt-2 text-[10px] leading-4 text-[#71809A]">
-                Latest value from {subject.attendance_assessment?.replace(/-/g, " ") || "an assessment"}.
+                Latest value from {formatAssessmentLabel(subject.attendance_assessment) || "an assessment"}.
                 {attendance < 75 && " Below the 75% attendance guideline."}
               </p>
             </>
@@ -215,7 +216,7 @@ export default function StudentAcademicOverview({ subjects }) {
         </div>
       )}
       <p className="mt-3 text-[10px] leading-4 text-[#8A97A9]">
-        Results appear here after your teachers publish them. Attendance shows the latest value recorded for each subject.
+        Results appear here after faculty members publish them. Attendance shows the latest value recorded for each subject.
       </p>
     </section>
   );

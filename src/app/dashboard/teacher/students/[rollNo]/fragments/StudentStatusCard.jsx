@@ -1,5 +1,6 @@
 
 import { Info } from "lucide-react";
+import { formatAssessmentLabel } from "@/lib/assessmentTypes.mjs";
 
 const StudentStatusCard = ({
   subject,
@@ -102,7 +103,7 @@ const StudentStatusCard = ({
 
         <p className="mt-0.5 text-[12px] leading-5 text-[#7183A3]">
           {assessmentDescription}
-          {exam ? ` in ${exam.toUpperCase()}` : ""}
+          {exam ? ` in ${formatAssessmentLabel(exam)}` : ""}
           {trendDescription && previousAssessment
             ? ` · ${trendDescription} from ${previousAssessment}`
             : ""}

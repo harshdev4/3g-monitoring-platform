@@ -15,7 +15,7 @@ export async function GET() {
 
     if (!teacher || teacher.role !== "teacher" || !teacher.empId) {
       return NextResponse.json(
-        { error: "You must be signed in as a teacher to view this information." },
+        { error: "You must be signed in as faculty to view this information." },
         { status: 401 }
       );
     }

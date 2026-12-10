@@ -16,7 +16,7 @@ export async function GET(request) {
 
     if (!empId) {
       return NextResponse.json(
-        { message: "Teacher employee ID is required." },
+        { message: "Faculty employee ID is required." },
         { status: 400 }
       );
     }

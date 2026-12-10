@@ -43,7 +43,7 @@ export function normalizeUserPayload(input, { passwordRequired = true } = {}) {
   const deptCode = text(input?.deptCode).toUpperCase();
 
   if (!["student", "teacher", "dean"].includes(role)) {
-    throw new Error("Choose student, teacher, or dean as the account role.");
+    throw new Error("Choose student, faculty, or dean as the account role.");
   }
   if (!name || name.length > 150) {
     throw new Error("Name is required and must be 150 characters or fewer.");
@@ -106,13 +106,13 @@ export function normalizeUserPayload(input, { passwordRequired = true } = {}) {
     const empId = text(input.empId);
     const designation = text(input.designation);
     if (!empId || empId.length > 30 || !designation || designation.length > 100) {
-      throw new Error("Teachers require an employee ID and designation.");
+      throw new Error("Faculty members require an employee ID and designation.");
     }
     if (!Array.isArray(input.assignments)) {
-      throw new Error("Teacher course assignments must be a list.");
+      throw new Error("Faculty course assignments must be a list.");
     }
     if (input.assignments.length > 1000) {
-      throw new Error("A teacher may have at most 1,000 assignments per update.");
+      throw new Error("A faculty member may have at most 1,000 assignments per update.");
     }
     return {
       ...common,

@@ -13,7 +13,7 @@ export default function UploadHeader({ currentPhase, onViewHistory }) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-medium text-slate-500 tracking-wide uppercase">Teacher workspace</p>
+          <p className="text-[10px] font-medium text-slate-500 tracking-wide uppercase">Faculty workspace</p>
           <h1 className="text-2xl font-semibold text-[#0f172a] mt-1">Upload Marks</h1>
           <p className="text-xs font-normal text-slate-500 mt-1">
             Import assessment marks, validate student records and publish a checkpoint.

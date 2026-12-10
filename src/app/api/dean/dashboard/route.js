@@ -5,7 +5,6 @@ import pool from "@/config/db.config";
 import { getActiveSessionFromToken, SESSION_COOKIE } from "@/lib/sessionGuard";
 
 const SEMESTERS = new Set([1, 3]);
-const ASSESSMENTS = new Set(["pre-mse", "mse-1", "mse-2", "ese"]);
 
 function uniqueBy(items, key) {
   const values = new Map();
@@ -54,9 +53,22 @@ export async function GET(request) {
     const program = searchParams.get("program")?.trim() || null;
     const section = searchParams.get("section")?.trim() || null;
 
+    const assessmentTypesResult = await pool.query(
+      `SELECT type AS value, label
+       FROM public.assessment_types
+       ORDER BY CASE type
+         WHEN 'pre-mse' THEN 1
+         WHEN 'mse-1' THEN 2
+         WHEN 'mse-2' THEN 3
+         WHEN 'ese' THEN 4
+         ELSE 5
+       END, label, type`
+    );
+    const assessmentTypes = assessmentTypesResult.rows;
+
     if (
       !SEMESTERS.has(semester) ||
-      !ASSESSMENTS.has(assessment) ||
+      !assessmentTypes.some((type) => type.value === assessment) ||
       (semester === 1 && assessment === "pre-mse")
     ) {
       return NextResponse.json(
@@ -94,6 +106,7 @@ export async function GET(request) {
           sections: [],
           subjects: [],
           faculties: [],
+          assessments: assessmentTypes,
         },
         records: [],
       });
@@ -297,7 +310,11 @@ export async function GET(request) {
                 OR max_mark IS NULL
                 OR max_mark <= 0
                 THEN NULL
-              WHEN marks_rank <= 10 THEN 'Gallant'
+              WHEN marks_rank <= (
+                SELECT setting_value
+                FROM public.app_settings
+                WHERE setting_key = 'three_g_top_rank_limit'
+              ) THEN 'Gallant'
               WHEN score::NUMERIC / NULLIF(max_mark, 0) < 0.40
                 THEN 'Gradual'
               ELSE 'Growing'
@@ -367,7 +384,11 @@ export async function GET(request) {
                 OR max_mark IS NULL
                 OR max_mark <= 0
                 THEN NULL
-              WHEN marks_rank <= 10 THEN 'Gallant'
+              WHEN marks_rank <= (
+                SELECT setting_value
+                FROM public.app_settings
+                WHERE setting_key = 'three_g_top_rank_limit'
+              ) THEN 'Gallant'
               WHEN obtained_mark::NUMERIC / NULLIF(max_mark, 0) < 0.40
                 THEN 'Gradual'
               ELSE 'Growing'
@@ -500,7 +521,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       filters: { semester, academicYear, assessment, program, section },
-      options: { academicYears, programs, sections, subjects, faculties },
+      options: { academicYears, programs, sections, subjects, faculties, assessments: assessmentTypes },
       records: rows,
     });
   } catch (error) {
